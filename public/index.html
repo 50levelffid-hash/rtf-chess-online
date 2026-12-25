@@ -107,6 +107,7 @@
     </div>
     <div class="row">
       <button id="newGame" class="big">🔄 Naya Game</button>
+      <button id="soundBtn" class="on" style="flex:0 0 38%" aria-pressed="true">🔊 Awaaz On</button>
     </div>
     <div class="row">
       <button id="undo">↩️ Undo</button>
@@ -488,6 +489,7 @@ if(typeof module!=='undefined'&&module.exports){
 const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
 let state,mode='ai',diff='hard',humanColor='w',flipped=false;
 let socket=null,myColor='w',roomCode=null,opponentName='',onlineStarted=false;
+let onlineSoundCode=null,onlineSoundHistoryLen=null;
 const myToken=(()=>{let t=localStorage.getItem('rtfChessToken');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('rtfChessToken',t);}return t;})();
 let selected=-1,legalCache=[],history=[],historyUCI=[],posCounts={},gameOver=false,thinking=false,lastMove=null,hintMove=null;
 const $=id=>document.getElementById(id);
@@ -614,7 +616,7 @@ function doMove(m){
   history.push(san);historyUCI.push(moveToUCI(m));
   posCounts[posKey(state)]=(posCounts[posKey(state)]||0)+1;
   lastMove=m;selected=-1;hintMove=null;
-  beep(san.includes('x')?520:san.includes('+')||san.includes('#')?880:340);
+  playMoveSound(soundKindForMove(san,state),san.includes('x'));
   render();
   if(!endCheck())maybeAI();
 }
@@ -654,18 +656,96 @@ function askPromo(cand){
   }
   box.style.display='flex';
 }
+/* ================= AWAAZ (WebAudio, koi file nahi) =================
+   move = halki thak, capture = zor ki thak, check = do tez ghanti,
+   checkmate = lambi utarti dhun. Online me server ki gameState par bajti hai,
+   isliye apni aur dost dono ki chaal sunai deti hai. */
 let audioCtx=null;
-function beep(freq){
+let soundOn=true;
+try{soundOn=localStorage.getItem('rtfChessSound')!=='off';}catch(e){}
+function ensureAudio(){
+  if(!soundOn)return null;
   try{
-    audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();
-    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
-    o.frequency.value=freq;o.type='sine';
-    g.gain.setValueAtTime(.12,audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.15);
-    o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.16);
+    const AC=window.AudioContext||window.webkitAudioContext;
+    if(!AC)return null;
+    audioCtx=audioCtx||new AC();
+    if(audioCtx.state==='suspended')audioCtx.resume().catch(()=>{});
+    return audioCtx;
+  }catch(e){return null;}
+}
+function tone(ctx,freq,endFreq,type,delay,dur,vol){
+  const t=ctx.currentTime+delay;
+  const o=ctx.createOscillator(),g=ctx.createGain();
+  o.type=type;
+  o.frequency.setValueAtTime(freq,t);
+  o.frequency.exponentialRampToValueAtTime(Math.max(30,endFreq),t+dur);
+  g.gain.setValueAtTime(vol,t);
+  g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);o.stop(t+dur+.02);
+}
+function noiseHit(ctx,delay,dur,vol,freq){
+  const t=ctx.currentTime+delay;
+  const len=Math.max(1,Math.floor(ctx.sampleRate*dur));
+  const buf=ctx.createBuffer(1,len,ctx.sampleRate);
+  const data=buf.getChannelData(0);
+  for(let i=0;i<len;i++)data[i]=(Math.random()*2-1)*(1-i/len);
+  const src=ctx.createBufferSource();src.buffer=buf;
+  const f=ctx.createBiquadFilter();f.type='bandpass';f.frequency.value=freq;f.Q.value=.8;
+  const g=ctx.createGain();
+  g.gain.setValueAtTime(vol,t);
+  g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  src.connect(f).connect(g).connect(ctx.destination);
+  src.start(t);src.stop(t+dur+.02);
+}
+function playMoveSound(kind,capture){
+  const ctx=ensureAudio();
+  if(!ctx)return;
+  try{
+    if(kind==='checkmate'){
+      noiseHit(ctx,0,.22,.32,420);
+      tone(ctx,196,65,'triangle',0,.55,.30);
+      [659,523,392,262].forEach((f,i)=>tone(ctx,f,f,'sine',i*.16,.34,.22));
+      [131,196,262].forEach(f=>tone(ctx,f,f,'triangle',.66,.85,.16));
+      return;
+    }
+    if(kind==='capture'||capture){
+      noiseHit(ctx,0,.16,.34,900);
+      tone(ctx,190,70,'triangle',0,.20,.30);
+      tone(ctx,95,55,'sine',0,.24,.26);
+    }else{
+      noiseHit(ctx,0,.07,.16,1500);
+      tone(ctx,230,135,'triangle',0,.10,.18);
+    }
+    if(kind==='check'){
+      tone(ctx,740,740,'sine',.10,.16,.22);
+      tone(ctx,1108,1108,'sine',.27,.24,.24);
+    }
   }catch(e){}
 }
+function soundKindForMove(san,st){
+  if(san&&san.includes('#'))return 'checkmate';
+  if(st&&inCheck(st,st.turn==='w'))return legalMoves(st).length===0?'checkmate':'check';
+  if(san&&san.includes('x'))return 'capture';
+  return 'move';
+}
+function updateSoundBtn(){
+  const b=$('soundBtn');if(!b)return;
+  b.textContent=soundOn?'🔊 Awaaz On':'🔇 Awaaz Band';
+  b.classList.toggle('on',soundOn);
+  b.setAttribute('aria-pressed',soundOn?'true':'false');
+}
+/* Phone browser awaaz tabhi deta hai jab user ne page chhua ho —
+   pehle tap par audio khol do, taaki dost ki chaal bhi sunai de. */
+document.addEventListener('pointerdown',()=>{ensureAudio();},{passive:true});
 /* controls */
+updateSoundBtn();
+$('soundBtn').onclick=()=>{
+  soundOn=!soundOn;
+  try{localStorage.setItem('rtfChessSound',soundOn?'on':'off');}catch(e){}
+  updateSoundBtn();
+  if(soundOn)playMoveSound('move',false);
+};
 $('modeAI').onclick=()=>{mode='ai';$('modeAI').classList.add('on');$('modeOnline').classList.remove('on');$('aiOpts').style.display='';$('onlineOpts').style.display='none';leaveOnline();newGame();};
 $('modeOnline').onclick=()=>{mode='online';$('modeOnline').classList.add('on');$('modeAI').classList.remove('on');$('aiOpts').style.display='none';$('onlineOpts').style.display='';connectOnline();resetBoard();setOnlineStatus('Naam likho, phir Match Dhundho ya Room Banao dabao.');};
 document.querySelectorAll('#diffRow button').forEach(b=>b.onclick=()=>{
@@ -728,6 +808,8 @@ function connectOnline(){
   socket.on('joinError',d=>setOnlineStatus('❌ '+d.msg));
   socket.on('matched',d=>{
     roomCode=d.code;myColor=d.color;opponentName=d.opponent||'Dost';onlineStarted=true;
+    onlineSoundCode=d.code;
+    onlineSoundHistoryLen=(d.state&&d.state.history)?d.state.history.length:0;
     localStorage.setItem('rtfChessRoom',d.code);
     flipped=(myColor==='b');
     $('rematchBtn').style.display='none';
@@ -747,7 +829,21 @@ function connectOnline(){
 }
 function applyServerState(s){
   if(!s)return;
-  state=parseFEN(s.fen);history=s.history||[];historyUCI=s.historyUCI||[];
+  const newHistory=s.history||[];
+  let soundSan=null;
+  if(s.code!==onlineSoundCode||onlineSoundHistoryLen===null){
+    onlineSoundCode=s.code;onlineSoundHistoryLen=newHistory.length;
+  }else if(newHistory.length>onlineSoundHistoryLen){
+    soundSan=newHistory[newHistory.length-1];
+    onlineSoundHistoryLen=newHistory.length;
+  }else if(newHistory.length<onlineSoundHistoryLen){
+    onlineSoundHistoryLen=newHistory.length;
+  }
+  state=parseFEN(s.fen);history=newHistory;historyUCI=s.historyUCI||[];
+  if(soundSan){
+    const kind=(s.result&&s.result.includes('checkmate'))?'checkmate':soundKindForMove(soundSan,state);
+    playMoveSound(kind,soundSan.includes('x'));
+  }
   lastMove=s.lastMove;selected=-1;hintMove=null;
   if(s.names){const oc=myColor==='w'?'b':'w';if(s.names[oc])opponentName=s.names[oc];}
   gameOver=!!s.over;
