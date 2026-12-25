@@ -1,0 +1,816 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>RTF Chess Online — AI, Dost, Mic</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;font-family:system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;background:radial-gradient(1200px 700px at 50% -10%,#2b2118,#120e0a 60%);color:#f5ead9;min-height:100vh}
+  header{text-align:center;padding:14px 10px 4px}
+  header h1{margin:0;font-size:30px;letter-spacing:1px;color:#f2c14e;text-shadow:0 2px 12px rgba(242,193,78,.35)}
+  header p{margin:2px 0 0;color:#cbb894;font-size:13px}
+  .wrap{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;align-items:flex-start;padding:12px;max-width:1100px;margin:0 auto}
+  .boardBox{width:min(94vw,560px)}
+  .playerBar{display:flex;justify-content:space-between;align-items:center;padding:6px 4px;font-weight:600;font-size:15px}
+  .playerBar .cap{font-size:19px;letter-spacing:1px;min-height:24px}
+  .playerBar .score{color:#f2c14e;font-size:13px}
+  #board{display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);width:100%;aspect-ratio:1;border-radius:10px;overflow:hidden;box-shadow:0 18px 50px rgba(0,0,0,.6),0 0 0 6px #3a2a18,0 0 0 8px #f2c14e33;touch-action:manipulation;user-select:none}
+  .sq{position:relative;display:flex;align-items:center;justify-content:center;cursor:pointer}
+  .sq.light{background:#ecd7b0}.sq.dark{background:#a9713d}
+  .sq.sel{box-shadow:inset 0 0 0 4px #f2c14e}
+  .sq.last{box-shadow:inset 0 0 0 100px rgba(242,193,78,.38)}
+  .sq.check{box-shadow:inset 0 0 0 100px rgba(220,40,40,.55)}
+  .sq .dot{position:absolute;width:28%;height:28%;border-radius:50%;background:rgba(30,90,30,.45);pointer-events:none}
+  .sq .ring{position:absolute;inset:4%;border-radius:50%;border:5px solid rgba(30,90,30,.5);pointer-events:none}
+  .sq .coord{position:absolute;font-size:10px;font-weight:700;opacity:.75;pointer-events:none}
+  .sq .coord.f{right:3px;bottom:2px}.sq .coord.r{left:3px;top:2px}
+  .sq.light .coord{color:#a9713d}.sq.dark .coord{color:#ecd7b0}
+  .piece{font-size:clamp(30px,9.5vw,54px);line-height:1;pointer-events:none;transition:transform .12s}
+  .piece.w{color:#fffdf5;text-shadow:0 0 2px #000,0 2px 3px rgba(0,0,0,.65),1px 0 0 #444,-1px 0 0 #444,0 1px 0 #444}
+  .piece.b{color:#171310;text-shadow:0 0 2px #000,0 2px 3px rgba(0,0,0,.5),1px 0 0 #000,-1px 0 0 #000}
+  .panel{width:min(94vw,340px);background:#1d1610;border:1px solid #3a2a18;border-radius:14px;padding:16px;box-shadow:0 12px 34px rgba(0,0,0,.45)}
+  .panel h3{margin:0 0 8px;color:#f2c14e;font-size:15px;letter-spacing:.5px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+  button{flex:1;min-width:0;padding:11px 8px;border-radius:10px;border:1px solid #4a3820;background:#2a1f14;color:#f5ead9;font-size:14px;font-weight:600;cursor:pointer}
+  button:active{transform:scale(.97)}
+  button.on{background:#f2c14e;color:#241806;border-color:#f2c14e}
+  button.big{background:linear-gradient(180deg,#ffd970,#e8a91c);color:#241806;border:none;font-size:16px;padding:14px}
+  #status{background:#120e0a;border:1px solid #3a2a18;border-radius:10px;padding:11px;text-align:center;font-weight:700;font-size:16px;margin-bottom:14px;min-height:46px;display:flex;align-items:center;justify-content:center}
+  #status.win{color:#7ee787;border-color:#2e6b34}
+  #status.lose{color:#ff8a7a;border-color:#7a2d22}
+  .evalWrap{height:12px;background:#171310;border-radius:6px;overflow:hidden;border:1px solid #3a2a18;margin-bottom:4px}
+  #evalBar{height:100%;width:50%;background:linear-gradient(90deg,#fffdf5,#e8dcc0);transition:width .4s}
+  .evalLab{display:flex;justify-content:space-between;font-size:11px;color:#cbb894;margin-bottom:14px}
+  #moves{background:#120e0a;border:1px solid #3a2a18;border-radius:10px;padding:10px;height:132px;overflow-y:auto;font-size:14px;line-height:1.7}
+  #moves .n{color:#cbb894;display:inline-block;width:34px}
+  #moves span.mv{display:inline-block;width:74px}
+  #moves span.mv.cur{color:#f2c14e;font-weight:700}
+  .note{font-size:12px;color:#cbb894;line-height:1.5;margin-top:10px}
+  #promo{position:fixed;inset:0;background:rgba(0,0,0,.7);display:none;align-items:center;justify-content:center;z-index:50}
+  #promo .box{background:#1d1610;border:2px solid #f2c14e;border-radius:16px;padding:18px;text-align:center}
+  #promo .opts{display:flex;gap:10px;margin-top:10px}
+  #promo .opts button{font-size:44px;padding:8px 16px}
+  footer{text-align:center;color:#8a795c;font-size:12px;padding:8px 0 20px}
+</style>
+</head>
+<body>
+<header>
+  <h1>♞ RTF CHESS</h1>
+  <p>🤖 AI Computer se khelo, ya 🌐 online dost se — mic par baat karte hue</p>
+</header>
+<div class="wrap">
+  <div class="boardBox">
+    <div class="playerBar"><span id="topName">⚫ Kaala</span><span class="cap" id="topCap"></span><span class="score" id="topScore"></span></div>
+    <div id="board"></div>
+    <div class="playerBar"><span id="botName">⚪ Safed</span><span class="cap" id="botCap"></span><span class="score" id="botScore"></span></div>
+  </div>
+  <div class="panel">
+    <div id="status">Safed ki chaal hai</div>
+    <h3>🎮 MODE CHUNO</h3>
+    <div class="row">
+      <button id="modeAI" class="on">🤖 AI Computer</button>
+      <button id="modeOnline">🌐 Online Dost</button>
+    </div>
+    <div id="aiOpts">
+      <h3>🔥 AI KITNA TAGDA?</h3>
+      <div class="row" id="diffRow">
+        <button data-d="easy">😊 Aasan</button>
+        <button data-d="medium">😐 Medium</button>
+        <button data-d="hard" class="on">😤 Hard</button>
+        <button data-d="impossible">💀 Impossible</button>
+      </div>
+      <h3>♟️ TUM KONSIDE SE KHELOGE?</h3>
+      <div class="row" id="colorRow">
+        <button data-c="w" class="on">⚪ Safed</button>
+        <button data-c="b">⚫ Kaala</button>
+      </div>
+    </div>
+
+    <div id="onlineOpts" style="display:none">
+      <h3>🌐 ONLINE DOST KE SAATH</h3>
+      <div class="row"><input id="myName" maxlength="20" placeholder="Tumhara naam likho" style="flex:1;padding:11px;border-radius:10px;border:1px solid #4a3820;background:#120e0a;color:#f5ead9;font-size:14px"></div>
+      <div class="row"><button id="findMatch" class="big">🔍 Match Dhundho (koi bhi player)</button></div>
+      <div class="row"><button id="createRoom">🏠 Room Banao (code milega)</button></div>
+      <div class="row">
+        <input id="joinCode" inputmode="numeric" maxlength="6" placeholder="Dost ka 6-digit code" style="flex:1.4;padding:11px;border-radius:10px;border:1px solid #4a3820;background:#120e0a;color:#f5ead9;font-size:14px">
+        <button id="joinRoom">🚪 Join Karo</button>
+      </div>
+      <div id="onlineStatus" style="font-size:13px;color:#cbb894;margin-bottom:10px;min-height:18px"></div>
+      <div class="row">
+        <button id="micBtn">🎤 Mic On Karo</button>
+        <button id="resignBtn">🏳️ Haar Maan Lo</button>
+        <button id="rematchBtn" style="display:none">🔁 Phir Khelo</button>
+      </div>
+      <div class="note">🎤 Mic ke liye browser permission mangega, Allow karna. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
+      <audio id="remoteAudio" autoplay playsinline></audio>
+    </div>
+    <div class="row">
+      <button id="newGame" class="big">🔄 Naya Game</button>
+    </div>
+    <div class="row">
+      <button id="undo">↩️ Undo</button>
+      <button id="flip">🔃 Board Ghumao</button>
+      <button id="hint">💡 Hint</button>
+    </div>
+    <h3>📊 KAUN AAGE HAI?</h3>
+    <div class="evalWrap"><div id="evalBar"></div></div>
+    <div class="evalLab"><span>⚫ Kaala</span><span id="evalTxt">Barabar</span><span>Safed ⚪</span></div>
+    <h3>📜 CHAALEIN</h3>
+    <div id="moves"></div>
+    <div class="note">💀 <b>Impossible mode</b> me AI har chaal se pehle hazaron chaalein aage tak sochta hai — ise harana lagbhag namumkin hai. 🌐 <b>Online mode</b> me Match Dhundho dabao, dusra player aate hi game shuru, mic se baat bhi hogi. Castling, en passant, promotion — saare asli rules, server har chaal check karta hai.</div>
+  </div>
+</div>
+<footer>RTF GAMING • RTF Chess</footer>
+<div id="promo"><div class="box"><b>Pawn kis me badle?</b><div class="opts" id="promoOpts"></div></div></div>
+
+<script>
+'use strict';
+/* ================= CHESS ENGINE =================
+   Board: 64 array, 0=a8 ... 63=h1. Safed = bade akshar (PNBRQK), Kaala = chhote. */
+const START_FEN='rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
+const VAL={P:100,N:320,B:330,R:500,Q:900,K:20000};
+const PST={
+P:[0,0,0,0,0,0,0,0,50,50,50,50,50,50,50,50,10,10,20,30,30,20,10,10,5,5,10,25,25,10,5,5,0,0,0,20,20,0,0,0,5,-5,-10,0,0,-10,-5,5,5,10,10,-20,-20,10,10,5,0,0,0,0,0,0,0,0],
+N:[-50,-40,-30,-30,-30,-30,-40,-50,-40,-20,0,0,0,0,-20,-40,-30,0,10,15,15,10,0,-30,-30,5,15,20,20,15,5,-30,-30,0,15,20,20,15,0,-30,-30,5,10,15,15,10,5,-30,-40,-20,0,5,5,0,-20,-40,-50,-40,-30,-30,-30,-30,-40,-50],
+B:[-20,-10,-10,-10,-10,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,10,10,5,0,-10,-10,5,5,10,10,5,5,-10,-10,0,10,10,10,10,0,-10,-10,10,10,10,10,10,10,-10,-10,5,0,0,0,0,5,-10,-20,-10,-10,-10,-10,-10,-10,-20],
+R:[0,0,0,0,0,0,0,0,5,10,10,10,10,10,10,5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,-5,0,0,0,0,0,0,-5,0,0,0,5,5,0,0,0],
+Q:[-20,-10,-10,-5,-5,-10,-10,-20,-10,0,0,0,0,0,0,-10,-10,0,5,5,5,5,0,-10,-5,0,5,5,5,5,0,-5,0,0,5,5,5,5,0,-5,-10,5,5,5,5,5,0,-10,-10,0,5,0,0,0,0,-10,-20,-10,-10,-5,-5,-10,-10,-20],
+K:[-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-30,-40,-40,-50,-50,-40,-40,-30,-20,-30,-30,-40,-40,-30,-30,-20,-10,-20,-20,-20,-20,-20,-20,-10,20,20,0,0,0,0,20,20,20,30,10,0,0,10,30,20],
+KE:[-50,-40,-30,-20,-20,-30,-40,-50,-30,-20,-10,0,0,-10,-20,-30,-30,-10,20,30,30,20,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,30,40,40,30,-10,-30,-30,-10,20,30,30,20,-10,-30,-30,-30,0,0,0,0,-30,-30,-50,-30,-30,-30,-30,-30,-30,-50]};
+const KN=[[1,2],[2,1],[2,-1],[1,-2],[-1,-2],[-2,-1],[-2,1],[-1,2]];
+const KDIR=[[1,0],[1,1],[0,1],[-1,1],[-1,0],[-1,-1],[0,-1],[1,-1]];
+const isW=p=>p>='A'&&p<='Z';
+const fileOf=i=>i&7, rankOf=i=>i>>3;
+const sqName=i=>'abcdefgh'[fileOf(i)]+(8-rankOf(i));
+function sqFromName(s){return (8-(+s[1]))*8+('abcdefgh'.indexOf(s[0]));}
+
+function parseFEN(fen){
+  const parts=fen.trim().split(/\s+/);
+  const board=new Array(64).fill('.');
+  let i=0;
+  for(const ch of parts[0]){
+    if(ch==='/')continue;
+    if(ch>='1'&&ch<='8'){i+=+ch;}
+    else board[i++]=ch;
+  }
+  return {board,turn:parts[1]||'w',castling:parts[2]==='-'?'':(parts[2]||''),ep:parts[3]&&parts[3]!=='-'?sqFromName(parts[3]):-1,half:+(parts[4]||0),full:+(parts[5]||1)};
+}
+function attacked(board,sq,byWhite){
+  const f=fileOf(sq),r=rankOf(sq);
+  // pawn
+  const pr=byWhite?r+1:r-1, pawn=byWhite?'P':'p';
+  if(pr>=0&&pr<8)for(const df of[-1,1]){const pf=f+df;if(pf>=0&&pf<8&&board[pr*8+pf]===pawn)return true;}
+  const knight=byWhite?'N':'n';
+  for(const[df,dr]of KN){const nf=f+df,nr=r+dr;if(nf>=0&&nf<8&&nr>=0&&nr<8&&board[nr*8+nf]===knight)return true;}
+  const king=byWhite?'K':'k';
+  for(const[df,dr]of KDIR){const nf=f+df,nr=r+dr;if(nf>=0&&nf<8&&nr>=0&&nr<8&&board[nr*8+nf]===king)return true;}
+  const rook=byWhite?'R':'r',bishop=byWhite?'B':'b',queen=byWhite?'Q':'q';
+  for(const[df,dr]of[[1,0],[-1,0],[0,1],[0,-1]]){
+    let nf=f+df,nr=r+dr;
+    while(nf>=0&&nf<8&&nr>=0&&nr<8){const p=board[nr*8+nf];if(p!=='.'){if(p===rook||p===queen)return true;break;}nf+=df;nr+=dr;}
+  }
+  for(const[df,dr]of[[1,1],[1,-1],[-1,1],[-1,-1]]){
+    let nf=f+df,nr=r+dr;
+    while(nf>=0&&nf<8&&nr>=0&&nr<8){const p=board[nr*8+nf];if(p!=='.'){if(p===bishop||p===queen)return true;break;}nf+=df;nr+=dr;}
+  }
+  return false;
+}
+function kingSq(board,white){const k=white?'K':'k';for(let i=0;i<64;i++)if(board[i]===k)return i;return -1;}
+function inCheck(st,white){return attacked(st.board,kingSq(st.board,white),!white);}
+
+function pseudoMoves(st){
+  const moves=[],board=st.board,white=st.turn==='w';
+  const mine=p=>p!=='.'&&isW(p)===white;
+  const foe=p=>p!=='.'&&isW(p)!==white;
+  for(let i=0;i<64;i++){
+    const p=board[i];if(!mine(p))continue;
+    const f=fileOf(i),r=rankOf(i),t=p.toUpperCase();
+    if(t==='P'){
+      const dir=white?-1:1,startRank=white?6:1,promoRank=white?0:7;
+      const one=i+dir*8;
+      if(one>=0&&one<64&&board[one]==='.'){
+        if(rankOf(one)===promoRank)for(const pr of['Q','R','B','N'])moves.push({from:i,to:one,promo:white?pr:pr.toLowerCase()});
+        else moves.push({from:i,to:one});
+        const two=i+dir*16;
+        if(r===startRank&&board[two]==='.')moves.push({from:i,to:two,double:true});
+      }
+      for(const df of[-1,1]){
+        const nf=f+df;if(nf<0||nf>7)continue;
+        const to=i+dir*8+df;if(to<0||to>63)continue;
+        if(foe(board[to])){
+          if(rankOf(to)===promoRank)for(const pr of['Q','R','B','N'])moves.push({from:i,to,promo:white?pr:pr.toLowerCase()});
+          else moves.push({from:i,to});
+        }else if(to===st.ep){
+          moves.push({from:i,to,ep:true});
+        }
+      }
+    }else if(t==='N'||t==='K'){
+      for(const[df,dr]of(t==='N'?KN:KDIR)){
+        const nf=f+df,nr=r+dr;if(nf<0||nf>7||nr<0||nr>7)continue;
+        const to=nr*8+nf;if(!mine(board[to]))moves.push({from:i,to});
+      }
+      if(t==='K'){
+        const home=white?60:4;
+        if(i===home&&!attacked(board,home,!white)){
+          const ks=white?'K':'k',qs=white?'Q':'q';
+          if(st.castling.includes(ks)&&board[home+1]==='.'&&board[home+2]==='.'&&board[home+3]===(white?'R':'r')
+             &&!attacked(board,home+1,!white)&&!attacked(board,home+2,!white))
+            moves.push({from:i,to:home+2,castle:'K'});
+          if(st.castling.includes(qs)&&board[home-1]==='.'&&board[home-2]==='.'&&board[home-3]==='.'&&board[home-4]===(white?'R':'r')
+             &&!attacked(board,home-1,!white)&&!attacked(board,home-2,!white))
+            moves.push({from:i,to:home-2,castle:'Q'});
+        }
+      }
+    }else{
+      const dirs=t==='B'?[[1,1],[1,-1],[-1,1],[-1,-1]]:t==='R'?[[1,0],[-1,0],[0,1],[0,-1]]:KDIR;
+      for(const[df,dr]of dirs){
+        let nf=f+df,nr=r+dr;
+        while(nf>=0&&nf<8&&nr>=0&&nr<8){
+          const to=nr*8+nf;
+          if(mine(board[to]))break;
+          moves.push({from:i,to});
+          if(foe(board[to]))break;
+          nf+=df;nr+=dr;
+        }
+      }
+    }
+  }
+  return moves;
+}
+function makeMove(st,m){
+  const board=st.board.slice(),white=st.turn==='w';
+  const piece=board[m.from];
+  let captured=board[m.to];
+  board[m.from]='.';
+  if(m.ep){const capSq=m.to+(white?8:-8);captured=board[capSq];board[capSq]='.';}
+  board[m.to]=m.promo||piece;
+  if(m.castle==='K'){const h=white?60:4;board[h+1]=board[h+3];board[h+3]='.';}
+  if(m.castle==='Q'){const h=white?60:4;board[h-1]=board[h-4];board[h-4]='.';}
+  let castling=st.castling;
+  if(piece==='K')castling=castling.replace('K','').replace('Q','');
+  if(piece==='k')castling=castling.replace('k','').replace('q','');
+  const rookHome={63:'K',56:'Q',7:'k',0:'q'};
+  if(rookHome[m.from])castling=castling.replace(rookHome[m.from],'');
+  if(rookHome[m.to])castling=castling.replace(rookHome[m.to],'');
+  return {board,turn:white?'b':'w',castling,
+    ep:m.double?(m.from+m.to)/2:-1,
+    half:(piece.toUpperCase()==='P'||captured!=='.')?0:st.half+1,
+    full:st.full+(white?0:1)};
+}
+function legalMoves(st){
+  const white=st.turn==='w';
+  return pseudoMoves(st).filter(m=>{
+    const ns=makeMove(st,m);
+    return !attacked(ns.board,kingSq(ns.board,white),!white);
+  });
+}
+function moveToSAN(st,m){
+  if(m.castle==='K')return'O-O';if(m.castle==='Q')return'O-O-O';
+  const piece=st.board[m.from],t=piece.toUpperCase();
+  const isCap=st.board[m.to]!=='.'||m.ep;
+  let s='';
+  if(t==='P'){
+    if(isCap)s+='abcdefgh'[fileOf(m.from)]+'x';
+    s+=sqName(m.to);
+    if(m.promo)s+='='+m.promo.toUpperCase();
+  }else{
+    s+=t;
+    const others=legalMoves(st).filter(x=>x.to===m.to&&x.from!==m.from&&st.board[x.from]===piece);
+    if(others.length){
+      const sameFile=others.some(x=>fileOf(x.from)===fileOf(m.from));
+      const sameRank=others.some(x=>rankOf(x.from)===rankOf(m.from));
+      if(!sameFile)s+='abcdefgh'[fileOf(m.from)];
+      else if(!sameRank)s+=(8-rankOf(m.from));
+      else s+=sqName(m.from);
+    }
+    if(isCap)s+='x';
+    s+=sqName(m.to);
+  }
+  const ns=makeMove(st,m);
+  const oppWhite=ns.turn==='w';
+  if(inCheck(ns,oppWhite))s+=legalMoves(ns).length===0?'#':'+';
+  return s;
+}
+function insufficientMaterial(board){
+  const pcs=board.filter(p=>p!=='.'&&p.toUpperCase()!=='K');
+  if(pcs.length===0)return true;
+  if(pcs.length===1&&'BN'.includes(pcs[0].toUpperCase()))return true;
+  if(pcs.every(p=>p.toUpperCase()==='B')){
+    const colors=new Set();
+    board.forEach((p,i)=>{if(p.toUpperCase()==='B')colors.add((fileOf(i)+rankOf(i))%2);});
+    if(colors.size===1)return true;
+  }
+  return false;
+}
+/* ---------- Evaluation ---------- */
+function evaluate(st){
+  let score=0,phase=0,queens=0,wb=0,bb=0;
+  const board=st.board;
+  const wPawnMask=new Array(8).fill(0),bPawnMask=new Array(8).fill(0);
+  for(let i=0;i<64;i++){
+    const p=board[i];if(p==='.')continue;
+    const t=p.toUpperCase();
+    if(t==='P'){(p==='P'?wPawnMask:bPawnMask)[fileOf(i)]|=1<<rankOf(i);}
+    else if(t==='B'){if(p==='B')wb++;else bb++;phase+=1;}
+    else if(t==='N')phase+=1;
+    else if(t==='R')phase+=2;
+    else if(t==='Q'){phase+=4;queens++;}
+  }
+  const endgame=queens===0||phase<=6;
+  for(let i=0;i<64;i++){
+    const p=board[i];if(p==='.')continue;
+    const t=p.toUpperCase(),white=isW(p),r=rankOf(i),f=fileOf(i);
+    const table=t==='K'&&endgame?PST.KE:PST[t];
+    let v=VAL[t]+(white?table[i]:table[(7-r)*8+f]);
+    if(t==='P'){
+      const foeMask=white?bPawnMask:wPawnMask;
+      let ahead=0;
+      for(const df of[-1,0,1]){const nf=f+df;if(nf>=0&&nf<8)ahead|=foeMask[nf];}
+      const blocked=white?(ahead&((1<<r)-1))!==0:(ahead&(~((1<<(r+1))-1)))!==0;
+      if(!blocked)v+=[0,60,40,25,15,8,4,0][white?r:7-r]||0;
+    }
+    score+=white?v:-v;
+  }
+  if(wb>=2)score+=30;if(bb>=2)score-=30;
+  return st.turn==='w'?score:-score;
+}
+/* ---------- Search: alpha-beta + quiescence + TT + iterative deepening ---------- */
+let TT=new Map(),nodes=0,deadline=0;
+function orderMoves(st,moves,ttMove){
+  for(const m of moves){
+    let s=0;
+    const cap=m.ep?'P':st.board[m.to];
+    if(cap!=='.')s=10000+VAL[cap.toUpperCase()]*10-VAL[st.board[m.from].toUpperCase()]/10;
+    if(m.promo)s+=9000+VAL[m.promo.toUpperCase()];
+    if(ttMove&&m.from===ttMove.from&&m.to===ttMove.to)s+=100000;
+    m._s=s;
+  }
+  moves.sort((a,b)=>b._s-a._s);
+  return moves;
+}
+function quiesce(st,alpha,beta,ply){
+  if((++nodes&2047)===0&&Date.now()>deadline)throw'TIME';
+  const stand=evaluate(st);
+  if(stand>=beta)return beta;
+  if(stand>alpha)alpha=stand;
+  const white=st.turn==='w';
+  const moves=orderMoves(st,pseudoMoves(st).filter(m=>st.board[m.to]!=='.'||m.ep||m.promo),null);
+  for(const m of moves){
+    const ns=makeMove(st,m);
+    if(attacked(ns.board,kingSq(ns.board,white),!white))continue;
+    const sc=-quiesce(ns,-beta,-alpha,ply+1);
+    if(sc>=beta)return beta;
+    if(sc>alpha)alpha=sc;
+  }
+  return alpha;
+}
+function search(st,depth,alpha,beta,ply){
+  if((++nodes&2047)===0&&Date.now()>deadline)throw'TIME';
+  if(st.half>=100||insufficientMaterial(st.board))return 0;
+  if(depth<=0)return quiesce(st,alpha,beta,ply);
+  const key=st.board.join('')+st.turn+st.castling+st.ep;
+  const hit=TT.get(key);
+  if(hit&&hit.depth>=depth&&ply>0){
+    if(hit.flag===0)return hit.score;
+    if(hit.flag===1&&hit.score>=beta)return hit.score;
+    if(hit.flag===2&&hit.score<=alpha)return hit.score;
+  }
+  const white=st.turn==='w';
+  const moves=orderMoves(st,pseudoMoves(st),hit&&hit.move);
+  const alpha0=alpha;let best=null,legalCount=0;
+  for(const m of moves){
+    const ns=makeMove(st,m);
+    if(attacked(ns.board,kingSq(ns.board,white),!white))continue;
+    legalCount++;
+    const sc=-search(ns,depth-1,-beta,-alpha,ply+1);
+    if(sc>alpha){alpha=sc;best=m;}
+    if(alpha>=beta)break;
+  }
+  if(legalCount===0)return inCheck(st,white)?-100000+ply:0;
+  const flag=alpha>=beta?1:alpha<=alpha0?2:0;
+  if(TT.size>400000)TT.clear();
+  TT.set(key,{depth,score:alpha,flag,move:best});
+  return alpha;
+}
+/* Opening book: mashhoor shuruaati linein (UCI chaalein) */
+const BOOK=[
+ 'e2e4 e7e5 g1f3 b8c6 f1b5 a7a6 b5a4 g8f6 e1g1 f8e7 f1e1 b7b5 a4b3 d7d6 c2c3 e8g8',
+ 'e2e4 e7e5 g1f3 b8c6 f1c4 f8c5 c2c3 g8f6 d2d3 a7a6',
+ 'e2e4 e7e5 g1f3 g8f6 f3e5 d7d6 e5f3 f6e4 d2d4 d6d5',
+ 'e2e4 c7c5 g1f3 d7d6 d2d4 c5d4 f3d4 g8f6 b1c3 a7a6 c1e3 e7e5',
+ 'e2e4 c7c5 g1f3 b8c6 d2d4 c5d4 f3d4 g8f6 b1c3 e7e5',
+ 'e2e4 c7c5 c2c3 g8f6 e4e5 f6d5 d2d4 c5d4',
+ 'e2e4 e7e6 d2d4 d7d5 b1c3 g8f6 e4e5 f6d7',
+ 'e2e4 c7c6 d2d4 d7d5 b1c3 d5e4 c3e4 c8f5',
+ 'e2e4 d7d5 e4d5 d8d5 b1c3 d5a5 d2d4 g8f6',
+ 'e2e4 g7g6 d2d4 f8g7 b1c3 d7d6 f2f4 g8f6',
+ 'd2d4 d7d5 c2c4 e7e6 b1c3 g8f6 c1g5 f8e7 e2e3 e8g8',
+ 'd2d4 d7d5 c2c4 c7c6 g1f3 g8f6 b1c3 d5c4',
+ 'd2d4 g8f6 c2c4 e7e6 b1c3 f8b4 e2e3 e8g8 f1d3 d7d5',
+ 'd2d4 g8f6 c2c4 g7g6 b1c3 f8g7 e2e4 d7d6 g1f3 e8g8',
+ 'd2d4 f7f5 g2g3 g8f6 f1g2 e7e6 c2c4 d7d5',
+ 'c2c4 e7e5 b1c3 g8f6 g2g3 d7d5 c4d5 f6d5 f1g2',
+ 'c2c4 c7c5 b1c3 b8c6 g2g3 g7g6 f1g2 f8g7',
+ 'g1f3 d7d5 g2g3 g8f6 f1g2 e7e6 e1g1 f8e7',
+ 'e2e4 e7e5 f2f4 e5f4 g1f3 g7g5 h2h4 g5g4',
+ 'e2e4 e7e5 b1c3 g8f6 f2f4 d7d5 f4e5 f6e4'
+].map(s=>s.split(' '));
+function bookMove(historyUCI){
+  const opts=[];
+  for(const line of BOOK){
+    if(historyUCI.length<line.length&&line.slice(0,historyUCI.length).join(' ')===historyUCI.join(' '))
+      opts.push(line[historyUCI.length]);
+  }
+  if(!opts.length)return null;
+  return opts[Math.floor(Math.random()*opts.length)];
+}
+function uciToMove(st,uci){
+  const from=sqFromName(uci.slice(0,2)),to=sqFromName(uci.slice(2,4));
+  const promo=uci[4]?uci[4].toUpperCase():null;
+  return legalMoves(st).find(m=>m.from===from&&m.to===to&&(!promo||(m.promo&&m.promo.toUpperCase()===promo)))||null;
+}
+function moveToUCI(m){return sqName(m.from)+sqName(m.to)+(m.promo?m.promo.toLowerCase():'');}
+
+const DIFF={
+  easy:{time:120,maxDepth:2,blunder:0.45,topN:6},
+  medium:{time:500,maxDepth:3,blunder:0.12,topN:3},
+  hard:{time:1800,maxDepth:7,blunder:0,topN:1},
+  impossible:{time:3500,maxDepth:12,blunder:0,topN:1}
+};
+function findBestMove(st,diffKey,historyUCI){
+  const cfg=DIFF[diffKey]||DIFF.hard;
+  const legal=legalMoves(st);
+  if(!legal.length)return null;
+  if(legal.length===1)return{move:legal[0],score:0,depth:0};
+  if(diffKey!=='easy'){
+    const bm=bookMove(historyUCI||[]);
+    if(bm){const m=uciToMove(st,bm);if(m)return{move:m,score:0,depth:0,book:true};}
+  }
+  TT=new Map();nodes=0;deadline=Date.now()+cfg.time;
+  let bestMoves=orderMoves(st,legal.slice(),null),bestScore=0,depthReached=0;
+  try{
+    for(let depth=1;depth<=cfg.maxDepth;depth++){
+      const scored=[];
+      let alpha=-Infinity;
+      for(const m of bestMoves){
+        let sc;
+        if(alpha===-Infinity)sc=-search(makeMove(st,m),depth-1,-Infinity,Infinity,1);
+        else{
+          sc=-search(makeMove(st,m),depth-1,-alpha-1,-alpha,1);
+          if(sc>alpha)sc=-search(makeMove(st,m),depth-1,-Infinity,-alpha,1);
+        }
+        scored.push({m,sc});
+        if(sc>alpha)alpha=sc;
+      }
+      scored.sort((a,b)=>b.sc-a.sc);
+      bestMoves=scored.map(x=>x.m);bestScore=scored[0].sc;depthReached=depth;
+      var lastScored=scored;
+      if(Math.abs(bestScore)>90000)break;
+      if(Date.now()>deadline)break;
+    }
+  }catch(e){/* time khatm — pichli depth ka best chalega */}
+  let chosen=bestMoves[0];
+  if(cfg.blunder>0&&Math.random()<cfg.blunder&&typeof lastScored!=='undefined'&&lastScored.length>1){
+    const pool=lastScored.slice(0,Math.min(cfg.topN,lastScored.length));
+    chosen=pool[Math.floor(Math.random()*pool.length)].m;
+  }
+  return{move:chosen,score:bestScore,depth:depthReached,nodes};
+}
+if(typeof module!=='undefined'&&module.exports){
+  module.exports={parseFEN,legalMoves,makeMove,moveToSAN,findBestMove,evaluate,inCheck,insufficientMaterial,START_FEN,sqName,moveToUCI};
+}
+</script>
+<script>
+'use strict';
+/* ================= UI ================= */
+const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
+let state,mode='ai',diff='hard',humanColor='w',flipped=false;
+let socket=null,myColor='w',roomCode=null,opponentName='',onlineStarted=false;
+const myToken=(()=>{let t=localStorage.getItem('rtfChessToken');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('rtfChessToken',t);}return t;})();
+let selected=-1,legalCache=[],history=[],historyUCI=[],posCounts={},gameOver=false,thinking=false,lastMove=null,hintMove=null;
+const $=id=>document.getElementById(id);
+const boardEl=$('board');
+
+function posKey(st){return st.board.join('')+st.turn+st.castling+st.ep;}
+function newGame(){
+  state=parseFEN(START_FEN);
+  history=[];historyUCI=[];posCounts={};posCounts[posKey(state)]=1;
+  selected=-1;gameOver=false;thinking=false;lastMove=null;hintMove=null;
+  flipped=(mode==='ai'&&humanColor==='b');
+  render();
+  maybeAI();
+}
+function humanTurn(){
+  if(gameOver||thinking)return false;
+  if(mode==='online')return onlineStarted&&state.turn===myColor;
+  return state.turn===humanColor;
+}
+function tryMove(m){
+  if(mode==='online'){
+    if(!onlineStarted)return;
+    socket.emit('move',{from:m.from,to:m.to,promo:m.promo?m.promo.toUpperCase():undefined});
+    selected=-1;render();
+    return;
+  }
+  doMove(m);
+}
+function render(){
+  boardEl.innerHTML='';
+  const checkSq=inCheck(state,state.turn==='w')?kingSq(state.board,state.turn==='w'):-1;
+  const targets=selected>=0?legalCache.filter(m=>m.from===selected):[];
+  for(let dr=0;dr<8;dr++)for(let df=0;df<8;df++){
+    const r=flipped?7-dr:dr,f=flipped?7-df:df,i=r*8+f;
+    const d=document.createElement('div');
+    d.className='sq '+(((r+f)%2===0)?'light':'dark');
+    if(i===selected)d.classList.add('sel');
+    if(lastMove&&(i===lastMove.from||i===lastMove.to))d.classList.add('last');
+    if(hintMove&&(i===hintMove.from||i===hintMove.to))d.classList.add('last');
+    if(i===checkSq)d.classList.add('check');
+    const t=targets.find(m=>m.to===i);
+    if(t)d.innerHTML+=state.board[i]!=='.'||t.ep?'<div class="ring"></div>':'<div class="dot"></div>';
+    if(df===0)d.innerHTML+='<span class="coord r">'+(8-r)+'</span>';
+    if(dr===7)d.innerHTML+='<span class="coord f">'+'abcdefgh'[f]+'</span>';
+    const p=state.board[i];
+    if(p!=='.')d.innerHTML+='<span class="piece '+(isW(p)?'w':'b')+'">'+GLYPH[p.toUpperCase()]+'</span>';
+    d.onclick=()=>onSquare(i);
+    boardEl.appendChild(d);
+  }
+  // captured pieces + score
+  const startCount={P:8,N:2,B:2,R:2,Q:1};
+  const cur={w:{},b:{}};
+  for(const p of state.board){if(p==='.')continue;const c=isW(p)?'w':'b',t=p.toUpperCase();cur[c][t]=(cur[c][t]||0)+1;}
+  function capStr(byColor){
+    const foe=byColor==='w'?'b':'w';let s='',diffScore=0;
+    for(const t of['Q','R','B','N','P']){
+      const missing=Math.max(0,(startCount[t]||0)-(cur[foe][t]||0));
+      s+=GLYPH[t].repeat(missing);diffScore+=missing*VAL[t];
+    }
+    return{s,diffScore};
+  }
+  const capW=capStr('w'),capB=capStr('b');
+  const topColor=flipped?'w':'b',botColor=flipped?'b':'w';
+  const nameOf=c=>{
+    if(mode==='online')return (c===myColor?'🧑 Tum':('👤 '+(opponentName||'Dost')))+' '+(c==='w'?'⚪':'⚫');
+    return (c===humanColor?'🧑 Tum ':'🤖 AI ')+(c==='w'?'⚪':'⚫');
+  };
+  $('topName').textContent=nameOf(topColor);$('botName').textContent=nameOf(botColor);
+  $('topCap').textContent=(topColor==='w'?capW:capB).s;
+  $('botCap').textContent=(botColor==='w'?capW:capB).s;
+  const adv=capW.diffScore-capB.diffScore;
+  $('topScore').textContent=(topColor==='w'&&adv>0)||(topColor==='b'&&adv<0)?'+'+Math.abs(adv/100):'';
+  $('botScore').textContent=(botColor==='w'&&adv>0)||(botColor==='b'&&adv<0)?'+'+Math.abs(adv/100):'';
+  // eval bar (safed ke hisaab se)
+  const ev=evaluate(state)*(state.turn==='w'?1:-1);
+  const pct=50+50*(2/(1+Math.exp(-ev/350))-1);
+  $('evalBar').style.width=Math.max(2,Math.min(98,pct))+'%';
+  $('evalTxt').textContent=Math.abs(ev)<40?'Barabar':(ev>0?'Safed +':'Kaala +')+(Math.abs(ev)/100).toFixed(1);
+  // moves list
+  let mh='';
+  for(let i=0;i<history.length;i+=2){
+    mh+='<div><span class="n">'+(i/2+1)+'.</span><span class="mv'+(i===history.length-1?' cur':'')+'">'+history[i]+'</span>';
+    if(history[i+1])mh+='<span class="mv'+(i+1===history.length-1?' cur':'')+'">'+history[i+1]+'</span>';
+    mh+='</div>';
+  }
+  $('moves').innerHTML=mh||'<span style="color:#8a795c">Abhi koi chaal nahi</span>';
+  $('moves').scrollTop=$('moves').scrollHeight;
+  updateStatus();
+}
+function updateStatus(msg,cls){
+  const el=$('status');
+  if(msg){el.textContent=msg;el.className=cls||'';return;}
+  if(gameOver)return;
+  const white=state.turn==='w';
+  let s;
+  if(thinking)s='🤖 AI soch raha hai…';
+  else if(mode==='online')s=!onlineStarted?'⏳ Dusre player ka wait ho raha hai…':(humanTurn()?'🧑 Tumhari chaal hai':'👤 '+(opponentName||'Dost')+' ki chaal hai…');
+  else s=humanTurn()?'🧑 Tumhari chaal hai':'🤖 AI ki chaal hai';
+  if(inCheck(state,white))s+=' — Shah! (Check)';
+  el.textContent=s;el.className='';
+}
+function endCheck(){
+  const moves=legalMoves(state);
+  const white=state.turn==='w';
+  if(moves.length===0){
+    gameOver=true;
+    if(inCheck(state,white)){
+      const winner=white?'Kaala':'Safed';
+      let msg='🏆 Checkmate! '+winner+' jeet gaya!';
+      let cls='';
+      if(mode==='ai'){const humanWon=(humanColor==='w')!==white;msg=humanWon?'🏆 Checkmate! Tum jeet gaye! 🎉':'💀 Checkmate! AI jeet gaya!';cls=humanWon?'win':'lose';}
+      updateStatus(msg,cls);
+    }else updateStatus('🤝 Stalemate — Draw! Koi chaal nahi bachi.');
+    return true;
+  }
+  if(state.half>=100){gameOver=true;updateStatus('🤝 Draw — 50 chaal bina capture/pawn ke.');return true;}
+  if(insufficientMaterial(state.board)){gameOver=true;updateStatus('🤝 Draw — jeetne ke liye mohre kam hain.');return true;}
+  if((posCounts[posKey(state)]||0)>=3){gameOver=true;updateStatus('🤝 Draw — wahi position 3 baar aa gayi.');return true;}
+  return false;
+}
+function doMove(m){
+  const san=moveToSAN(state,m);
+  state=makeMove(state,m);
+  history.push(san);historyUCI.push(moveToUCI(m));
+  posCounts[posKey(state)]=(posCounts[posKey(state)]||0)+1;
+  lastMove=m;selected=-1;hintMove=null;
+  beep(san.includes('x')?520:san.includes('+')||san.includes('#')?880:340);
+  render();
+  if(!endCheck())maybeAI();
+}
+function maybeAI(){
+  if(mode!=='ai'||gameOver||state.turn===humanColor)return;
+  thinking=true;render();
+  setTimeout(()=>{
+    const res=findBestMove(state,diff,historyUCI);
+    thinking=false;
+    if(res&&res.move)doMove(res.move);
+    else render();
+  },60);
+}
+function onSquare(i){
+  if(!humanTurn())return;
+  hintMove=null;
+  if(selected>=0){
+    const cand=legalCache.filter(m=>m.from===selected&&m.to===i);
+    if(cand.length){
+      if(cand[0].promo){askPromo(cand);return;}
+      tryMove(cand[0]);return;
+    }
+  }
+  const p=state.board[i];
+  if(p!=='.'&&isW(p)===(state.turn==='w')){
+    selected=i;legalCache=legalMoves(state);render();
+  }else{selected=-1;render();}
+}
+function askPromo(cand){
+  const box=$('promo'),opts=$('promoOpts');opts.innerHTML='';
+  const white=state.turn==='w';
+  for(const t of['Q','R','B','N']){
+    const b=document.createElement('button');
+    b.textContent=GLYPH[t];b.style.color=white?'#fffdf5':'#171310';
+    b.onclick=()=>{box.style.display='none';tryMove(cand.find(m=>m.promo&&m.promo.toUpperCase()===t));};
+    opts.appendChild(b);
+  }
+  box.style.display='flex';
+}
+let audioCtx=null;
+function beep(freq){
+  try{
+    audioCtx=audioCtx||new(window.AudioContext||window.webkitAudioContext)();
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+    o.frequency.value=freq;o.type='sine';
+    g.gain.setValueAtTime(.12,audioCtx.currentTime);
+    g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.15);
+    o.connect(g).connect(audioCtx.destination);o.start();o.stop(audioCtx.currentTime+.16);
+  }catch(e){}
+}
+/* controls */
+$('modeAI').onclick=()=>{mode='ai';$('modeAI').classList.add('on');$('modeOnline').classList.remove('on');$('aiOpts').style.display='';$('onlineOpts').style.display='none';leaveOnline();newGame();};
+$('modeOnline').onclick=()=>{mode='online';$('modeOnline').classList.add('on');$('modeAI').classList.remove('on');$('aiOpts').style.display='none';$('onlineOpts').style.display='';connectOnline();resetBoard();setOnlineStatus('Naam likho, phir Match Dhundho ya Room Banao dabao.');};
+document.querySelectorAll('#diffRow button').forEach(b=>b.onclick=()=>{
+  diff=b.dataset.d;
+  document.querySelectorAll('#diffRow button').forEach(x=>x.classList.toggle('on',x===b));
+});
+document.querySelectorAll('#colorRow button').forEach(b=>b.onclick=()=>{
+  humanColor=b.dataset.c;
+  document.querySelectorAll('#colorRow button').forEach(x=>x.classList.toggle('on',x===b));
+  newGame();
+});
+$('newGame').onclick=()=>{if(mode==='online'){leaveOnline();resetBoard();setOnlineStatus('Game chhod diya. Phir Match Dhundho dabao.');}else newGame();};
+$('flip').onclick=()=>{flipped=!flipped;render();};
+$('undo').onclick=()=>{
+  if(mode==='online'){updateStatus('Online game me Undo nahi hota.');return;}
+  if(thinking||!history.length)return;
+  const steps=mode==='ai'?(history.length>=2?2:1):1;
+  const keepUCI=historyUCI.slice(0,historyUCI.length-steps);
+  state=parseFEN(START_FEN);history=[];historyUCI=[];posCounts={};posCounts[posKey(state)]=1;
+  lastMove=null;gameOver=false;selected=-1;
+  for(const u of keepUCI){
+    const m=uciToMove(state,u);if(!m)break;
+    history.push(moveToSAN(state,m));historyUCI.push(u);
+    state=makeMove(state,m);lastMove=m;
+    posCounts[posKey(state)]=(posCounts[posKey(state)]||0)+1;
+  }
+  render();endCheck();
+};
+$('hint').onclick=()=>{
+  if(mode==='online'){updateStatus('Online game me Hint nahi milta, khud socho!');return;}
+  if(!humanTurn())return;
+  updateStatus('💡 Soch raha hun…');
+  setTimeout(()=>{
+    const res=findBestMove(state,'hard',historyUCI);
+    if(res&&res.move){hintMove=res.move;selected=res.move.from;legalCache=legalMoves(state);}
+    render();
+    if(res&&res.move)updateStatus('💡 Hint: '+sqName(res.move.from)+' → '+sqName(res.move.to));
+  },30);
+};
+/* ================= ONLINE ================= */
+function resetBoard(){
+  state=parseFEN(START_FEN);history=[];historyUCI=[];posCounts={};posCounts[posKey(state)]=1;
+  selected=-1;gameOver=false;thinking=false;lastMove=null;hintMove=null;flipped=(myColor==='b');
+  render();
+}
+function setOnlineStatus(s){$('onlineStatus').textContent=s;}
+function myName(){return ($('myName').value||'').trim()||'Player';}
+function connectOnline(){
+  if(socket)return;
+  socket=io();
+  socket.on('connect',()=>{
+    const saved=localStorage.getItem('rtfChessRoom');
+    if(saved&&mode==='online')socket.emit('rejoin',{code:saved,token:myToken});
+  });
+  socket.on('waiting',d=>setOnlineStatus('⏳ '+d.msg+' Koi aate hi game shuru ho jayega.'));
+  socket.on('roomCreated',d=>{roomCode=d.code;localStorage.setItem('rtfChessRoom',d.code);
+    setOnlineStatus('🏠 Room code: '+d.code+' — ye code dost ko bhejo, wo Join karega. Wait ho raha hai…');});
+  socket.on('joinError',d=>setOnlineStatus('❌ '+d.msg));
+  socket.on('matched',d=>{
+    roomCode=d.code;myColor=d.color;opponentName=d.opponent||'Dost';onlineStarted=true;
+    localStorage.setItem('rtfChessRoom',d.code);
+    flipped=(myColor==='b');
+    $('rematchBtn').style.display='none';
+    setOnlineStatus('✅ Match mil gaya! Dost: '+opponentName+' | Tum '+(myColor==='w'?'⚪ Safed':'⚫ Kaala')+' ho. Mic On karke baat karo.');
+    applyServerState(d.state);
+    if(micOn)startRtc();
+  });
+  socket.on('gameState',applyServerState);
+  socket.on('moveRejected',d=>{setOnlineStatus('❌ '+d.msg);render();});
+  socket.on('opponentLeft',d=>setOnlineStatus('⚠️ '+d.msg));
+  socket.on('rematchOffer',()=>setOnlineStatus('🔁 Dost phir khelna chahta hai — Phir Khelo dabao.'));
+  socket.on('rtc-offer',async d=>{ensurePc();await pc.setRemoteDescription(d);const ans=await pc.createAnswer();await pc.setLocalDescription(ans);socket.emit('rtc-answer',pc.localDescription);});
+  socket.on('rtc-answer',async d=>{if(pc)await pc.setRemoteDescription(d);});
+  socket.on('rtc-ice',async d=>{if(pc&&d)try{await pc.addIceCandidate(d);}catch(e){}});
+  socket.on('rtc-ready',()=>{if(micOn&&myColor==='w')startRtc();});
+  socket.on('rtc-bye',()=>setOnlineStatus('🎤 Dost ne mic band kar diya.'));
+}
+function applyServerState(s){
+  if(!s)return;
+  state=parseFEN(s.fen);history=s.history||[];historyUCI=s.historyUCI||[];
+  lastMove=s.lastMove;selected=-1;hintMove=null;
+  if(s.names){const oc=myColor==='w'?'b':'w';if(s.names[oc])opponentName=s.names[oc];}
+  gameOver=!!s.over;
+  render();
+  if(s.over){
+    $('rematchBtn').style.display='';
+    const iWon=(s.result.startsWith('white-wins')&&myColor==='w')||(s.result.startsWith('black-wins')&&myColor==='b');
+    const draw=s.result.startsWith('draw');
+    updateStatus(draw?'🤝 Draw ho gaya!':iWon?'🏆 Tum jeet gaye! 🎉':'💀 Dost jeet gaya!',draw?'':iWon?'win':'lose');
+    setOnlineStatus('Game khatm. Phir Khelo dabao to naya game, rang badal jayenge.');
+  }
+}
+function leaveOnline(){
+  if(socket)socket.emit('cancelWait');
+  onlineStarted=false;roomCode=null;localStorage.removeItem('rtfChessRoom');
+  stopMic();
+}
+$('findMatch').onclick=()=>{connectOnline();leaveOnlineSoft();setOnlineStatus('🔍 Match dhundh raha hun…');socket.emit('findMatch',{name:myName(),token:myToken});};
+$('createRoom').onclick=()=>{connectOnline();leaveOnlineSoft();socket.emit('createRoom',{name:myName(),token:myToken});};
+$('joinRoom').onclick=()=>{connectOnline();leaveOnlineSoft();const code=$('joinCode').value.trim();
+  if(code.length!==6){setOnlineStatus('❌ 6-digit code dalo.');return;}
+  socket.emit('joinRoom',{code,name:myName(),token:myToken});};
+function leaveOnlineSoft(){onlineStarted=false;if(socket)socket.emit('cancelWait');}
+$('resignBtn').onclick=()=>{if(socket&&onlineStarted)socket.emit('resign');};
+$('rematchBtn').onclick=()=>{if(socket)socket.emit('rematch');setOnlineStatus('🔁 Dost ke haan ka wait hai…');};
+
+/* ---- Mic voice (WebRTC) ---- */
+let pc=null,micStream=null,micOn=false;
+function ensurePc(){
+  if(pc)return pc;
+  pc=new RTCPeerConnection({iceServers:[
+    {urls:'stun:stun.l.google.com:19302'},
+    {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
+    {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'}
+  ]});
+  pc.onicecandidate=e=>{if(e.candidate)socket.emit('rtc-ice',e.candidate);};
+  pc.ontrack=e=>{const a=$('remoteAudio');a.srcObject=e.streams[0];a.play().catch(()=>{});setOnlineStatus('🎤 Dost ki awaaz aa rahi hai, baat karo!');};
+  pc.onconnectionstatechange=()=>{if(pc.connectionState==='connected')setOnlineStatus('🎤 Mic connect ho gaya, baat karo!');};
+  if(micStream)micStream.getTracks().forEach(t=>pc.addTrack(t,micStream));
+  return pc;
+}
+async function startRtc(){
+  ensurePc();
+  if(myColor==='w'){
+    const offer=await pc.createOffer();await pc.setLocalDescription(offer);
+    socket.emit('rtc-offer',pc.localDescription);
+  }else socket.emit('rtc-ready',{});
+}
+$('micBtn').onclick=async()=>{
+  if(micOn){stopMic();setOnlineStatus('🎤 Mic band kar diya.');return;}
+  try{
+    micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+  }catch(e){setOnlineStatus('❌ Mic permission nahi mili. Browser me Allow karo, phir dabao.');return;}
+  micOn=true;$('micBtn').textContent='🔇 Mic Band Karo';$('micBtn').classList.add('on');
+  if(onlineStarted){await startRtc();setOnlineStatus('🎤 Mic on hai, dost se connect ho raha hai…');}
+  else setOnlineStatus('🎤 Mic on hai. Match milte hi dost se baat hogi.');
+};
+function stopMic(){
+  if(micStream)micStream.getTracks().forEach(t=>t.stop());
+  micStream=null;micOn=false;
+  if(pc){pc.close();pc=null;}
+  if(socket)socket.emit('rtc-bye',{});
+  const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
+}
+
+newGame();
+</script>
+</body>
+</html>
