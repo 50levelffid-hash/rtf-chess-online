@@ -481,6 +481,7 @@ if(typeof module!=='undefined'&&module.exports){
   module.exports={parseFEN,legalMoves,makeMove,moveToSAN,findBestMove,evaluate,inCheck,insufficientMaterial,START_FEN,sqName,moveToUCI};
 }
 </script>
+<script src="/socket.io/socket.io.js"></script>
 <script>
 'use strict';
 /* ================= UI ================= */
@@ -713,8 +714,10 @@ function resetBoard(){
 function setOnlineStatus(s){$('onlineStatus').textContent=s;}
 function myName(){return ($('myName').value||'').trim()||'Player';}
 function connectOnline(){
-  if(socket)return;
+  if(socket)return true;
+  if(typeof io==='undefined'){setOnlineStatus('❌ Online wala hissa load nahi hua. Page refresh karke phir try karo.');return false;}
   socket=io();
+  socket.on('connect_error',()=>setOnlineStatus('❌ Server se connect nahi ho raha. Internet check karke phir try karo.'));
   socket.on('connect',()=>{
     const saved=localStorage.getItem('rtfChessRoom');
     if(saved&&mode==='online')socket.emit('rejoin',{code:saved,token:myToken});
@@ -762,10 +765,11 @@ function leaveOnline(){
   onlineStarted=false;roomCode=null;localStorage.removeItem('rtfChessRoom');
   stopMic();
 }
-$('findMatch').onclick=()=>{connectOnline();leaveOnlineSoft();setOnlineStatus('🔍 Match dhundh raha hun…');socket.emit('findMatch',{name:myName(),token:myToken});};
-$('createRoom').onclick=()=>{connectOnline();leaveOnlineSoft();socket.emit('createRoom',{name:myName(),token:myToken});};
-$('joinRoom').onclick=()=>{connectOnline();leaveOnlineSoft();const code=$('joinCode').value.trim();
+$('findMatch').onclick=()=>{setOnlineStatus('🔍 Match dhundh raha hun…');if(!connectOnline())return;leaveOnlineSoft();socket.emit('findMatch',{name:myName(),token:myToken});};
+$('createRoom').onclick=()=>{setOnlineStatus('🏠 Room ban raha hai…');if(!connectOnline())return;leaveOnlineSoft();socket.emit('createRoom',{name:myName(),token:myToken});};
+$('joinRoom').onclick=()=>{const code=$('joinCode').value.trim();
   if(code.length!==6){setOnlineStatus('❌ 6-digit code dalo.');return;}
+  setOnlineStatus('🚪 Join ho raha hai…');if(!connectOnline())return;leaveOnlineSoft();
   socket.emit('joinRoom',{code,name:myName(),token:myToken});};
 function leaveOnlineSoft(){onlineStarted=false;if(socket)socket.emit('cancelWait');}
 $('resignBtn').onclick=()=>{if(socket&&onlineStarted)socket.emit('resign');};
