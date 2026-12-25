@@ -1,0 +1,237 @@
+'use strict';
+const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
+const C = require('./public/chess.js');
+
+const app = express();
+const server = http.createServer(app);
+const io = new Server(server, { cors: { origin: '*' } });
+app.use(express.static(__dirname + '/public'));
+app.get('/health', (req, res) => res.json({
+  status: 'ok', app: 'rtf-chess-online', version: 1,
+  rooms: rooms.size, waiting: waiting ? 1 : 0
+}));
+
+const rooms = new Map();      // code -> room
+let waiting = null;           // {socket, name, token}
+const GRACE_MS = 60000;
+
+function toFEN(st) {
+  let rows = [];
+  for (let r = 0; r < 8; r++) {
+    let row = '', empty = 0;
+    for (let f = 0; f < 8; f++) {
+      const p = st.board[r * 8 + f];
+      if (p === '.') empty++;
+      else { if (empty) row += empty; empty = 0; row += p; }
+    }
+    if (empty) row += empty;
+    rows.push(row);
+  }
+  return rows.join('/') + ' ' + st.turn + ' ' + (st.castling || '-') + ' ' +
+    (st.ep >= 0 ? C.sqName(st.ep) : '-') + ' ' + st.half + ' ' + st.full;
+}
+function posKey(st) { return st.board.join('') + st.turn + st.castling + st.ep; }
+function newCode() {
+  let code;
+  do { code = String(Math.floor(100000 + Math.random() * 900000)); } while (rooms.has(code));
+  return code;
+}
+function cleanName(n) { return String(n || 'Player').replace(/[<>&"]/g, '').trim().slice(0, 20) || 'Player'; }
+
+function makeRoom() {
+  const room = {
+    code: newCode(),
+    state: C.parseFEN(C.START_FEN),
+    history: [], historyUCI: [], posCounts: {},
+    players: { w: null, b: null },   // {id, name, token, connected, timer}
+    started: false, over: false, result: null, lastMove: null, rematch: {}
+  };
+  room.posCounts[posKey(room.state)] = 1;
+  rooms.set(room.code, room);
+  return room;
+}
+function payload(room) {
+  return {
+    code: room.code, fen: toFEN(room.state),
+    history: room.history, historyUCI: room.historyUCI,
+    lastMove: room.lastMove, turn: room.state.turn,
+    over: room.over, result: room.result,
+    names: { w: room.players.w && room.players.w.name, b: room.players.b && room.players.b.name },
+    connected: { w: !!(room.players.w && room.players.w.connected), b: !!(room.players.b && room.players.b.connected) }
+  };
+}
+function seatOf(room, socket) {
+  for (const c of ['w', 'b']) if (room.players[c] && room.players[c].id === socket.id) return c;
+  return null;
+}
+function joinSeat(socket, room, color, name, token) {
+  room.players[color] = { id: socket.id, name: cleanName(name), token: token || '', connected: true, timer: null };
+  socket.join(room.code);
+  socket.data.room = room.code; socket.data.color = color;
+}
+function startIfReady(room) {
+  if (!room.players.w || !room.players.b || room.started) return;
+  room.started = true;
+  for (const c of ['w', 'b']) {
+    const p = room.players[c];
+    io.to(p.id).emit('matched', {
+      code: room.code, color: c,
+      opponent: room.players[c === 'w' ? 'b' : 'w'].name,
+      state: payload(room)
+    });
+  }
+}
+function endGame(room, result) {
+  if (room.over) return;
+  room.over = true; room.result = result;
+  io.to(room.code).emit('gameState', payload(room));
+}
+function checkEnd(room) {
+  const st = room.state, white = st.turn === 'w';
+  if (C.legalMoves(st).length === 0) {
+    if (C.inCheck(st, white)) endGame(room, white ? 'black-wins-checkmate' : 'white-wins-checkmate');
+    else endGame(room, 'draw-stalemate');
+    return true;
+  }
+  if (st.half >= 100) { endGame(room, 'draw-fifty'); return true; }
+  if (C.insufficientMaterial(st.board)) { endGame(room, 'draw-material'); return true; }
+  if ((room.posCounts[posKey(st)] || 0) >= 3) { endGame(room, 'draw-repetition'); return true; }
+  return false;
+}
+function leaveQueue(socket) { if (waiting && waiting.socket.id === socket.id) waiting = null; }
+
+io.on('connection', socket => {
+  socket.on('findMatch', ({ name, token } = {}) => {
+    leaveQueue(socket);
+    if (waiting && waiting.socket.connected && waiting.socket.id !== socket.id) {
+      const other = waiting; waiting = null;
+      const room = makeRoom();
+      const firstWhite = Math.random() < 0.5;
+      joinSeat(other.socket, room, firstWhite ? 'w' : 'b', other.name, other.token);
+      joinSeat(socket, room, firstWhite ? 'b' : 'w', name, token);
+      startIfReady(room);
+    } else {
+      waiting = { socket, name: cleanName(name), token: token || '' };
+      socket.emit('waiting', { msg: 'Dusre player ka wait ho raha hai…' });
+    }
+  });
+
+  socket.on('createRoom', ({ name, token } = {}) => {
+    leaveQueue(socket);
+    const room = makeRoom();
+    joinSeat(socket, room, 'w', name, token);
+    socket.emit('roomCreated', { code: room.code });
+  });
+
+  socket.on('joinRoom', ({ code, name, token } = {}) => {
+    leaveQueue(socket);
+    const room = rooms.get(String(code || '').trim());
+    if (!room) return socket.emit('joinError', { msg: 'Room nahi mila. Code check karo.' });
+    if (room.players.b) return socket.emit('joinError', { msg: 'Room full hai, game chal raha hai.' });
+    joinSeat(socket, room, 'b', name, token);
+    startIfReady(room);
+  });
+
+  socket.on('cancelWait', () => {
+    leaveQueue(socket);
+    const room = rooms.get(socket.data.room || '');
+    if (room && !room.started) { rooms.delete(room.code); socket.leave(room.code); }
+    socket.data.room = null;
+  });
+
+  socket.on('rejoin', ({ code, token } = {}) => {
+    const room = rooms.get(String(code || ''));
+    if (!room || !token) return;
+    for (const c of ['w', 'b']) {
+      const p = room.players[c];
+      if (p && p.token === token) {
+        if (p.timer) clearTimeout(p.timer);
+        p.id = socket.id; p.connected = true;
+        socket.join(room.code); socket.data.room = room.code; socket.data.color = c;
+        socket.emit('matched', { code: room.code, color: c, opponent: room.players[c === 'w' ? 'b' : 'w']?.name || '', state: payload(room), rejoined: true });
+        io.to(room.code).emit('gameState', payload(room));
+        return;
+      }
+    }
+  });
+
+  socket.on('move', ({ from, to, promo } = {}) => {
+    const room = rooms.get(socket.data.room || '');
+    if (!room || !room.started || room.over) return;
+    const color = seatOf(room, socket);
+    if (!color || room.state.turn !== color) return socket.emit('moveRejected', { msg: 'Abhi tumhari chaal nahi hai.' });
+    const legal = C.legalMoves(room.state);
+    const m = legal.find(x => x.from === from && x.to === to &&
+      (!x.promo || (promo && x.promo.toUpperCase() === String(promo).toUpperCase())));
+    if (!m) return socket.emit('moveRejected', { msg: 'Ye chaal galat hai.' });
+    const san = C.moveToSAN(room.state, m);
+    room.state = C.makeMove(room.state, m);
+    room.history.push(san);
+    room.historyUCI.push(C.moveToUCI(m));
+    room.lastMove = { from: m.from, to: m.to };
+    room.posCounts[posKey(room.state)] = (room.posCounts[posKey(room.state)] || 0) + 1;
+    if (!checkEnd(room)) io.to(room.code).emit('gameState', payload(room));
+  });
+
+  socket.on('resign', () => {
+    const room = rooms.get(socket.data.room || '');
+    if (!room || !room.started || room.over) return;
+    const color = seatOf(room, socket);
+    if (color) endGame(room, color === 'w' ? 'black-wins-resign' : 'white-wins-resign');
+  });
+
+  socket.on('rematch', () => {
+    const room = rooms.get(socket.data.room || '');
+    if (!room || !room.over) return;
+    const color = seatOf(room, socket);
+    if (!color) return;
+    room.rematch[color] = true;
+    io.to(room.code).emit('rematchOffer', { by: color });
+    if (room.rematch.w && room.rematch.b) {
+      const w = room.players.w, b = room.players.b;
+      room.players.w = b; room.players.b = w;               // rang badal jayenge
+      room.state = C.parseFEN(C.START_FEN);
+      room.history = []; room.historyUCI = []; room.posCounts = {};
+      room.posCounts[posKey(room.state)] = 1;
+      room.over = false; room.result = null; room.lastMove = null; room.rematch = {};
+      for (const c of ['w', 'b']) {
+        const p = room.players[c];
+        const s = io.sockets.sockets.get(p.id);
+        if (s) s.data.color = c;
+        io.to(p.id).emit('matched', { code: room.code, color: c, opponent: room.players[c === 'w' ? 'b' : 'w'].name, state: payload(room), rematch: true });
+      }
+    }
+  });
+
+  // WebRTC mic signaling — sirf usi room ke dusre player ko
+  for (const ev of ['rtc-offer', 'rtc-answer', 'rtc-ice', 'rtc-ready', 'rtc-bye']) {
+    socket.on(ev, data => {
+      const room = rooms.get(socket.data.room || '');
+      if (!room || !seatOf(room, socket)) return;
+      socket.to(room.code).emit(ev, data || {});
+    });
+  }
+
+  socket.on('disconnect', () => {
+    leaveQueue(socket);
+    const room = rooms.get(socket.data.room || '');
+    if (!room) return;
+    const color = seatOf(room, socket);
+    if (!color) return;
+    const p = room.players[color];
+    p.connected = false;
+    if (!room.started) { rooms.delete(room.code); return; }
+    io.to(room.code).emit('opponentLeft', { msg: 'Dost ka connection gaya, 60 second wait karo…' });
+    io.to(room.code).emit('gameState', payload(room));
+    if (!room.over) {
+      p.timer = setTimeout(() => {
+        if (!p.connected && !room.over) endGame(room, color === 'w' ? 'black-wins-disconnect' : 'white-wins-disconnect');
+      }, GRACE_MS);
+    }
+  });
+});
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => console.log('RTF Chess Online chal raha hai port ' + PORT));
