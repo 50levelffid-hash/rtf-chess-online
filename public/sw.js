@@ -2,7 +2,7 @@
 /* RTF Chess offline cache: page ek baar khul jaye to save ho jata hai.
    Internet/server band ho tab bhi Vs AI + Offline Dost chalega.
    Online mode ko internet chahiye hi chahiye. */
-const CACHE = 'rtf-chess-v2';
+const CACHE = 'rtf-chess-v3';
 const ASSETS = ['./', './index.html', './manifest.webmanifest'];
 
 self.addEventListener('install', (e) => {
@@ -21,7 +21,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
   /* Socket / API kabhi cache nahi */
-  if (url.pathname.includes('/socket.io/') || url.pathname.includes('/health')) return;
+  if (url.pathname.includes('/socket.io/') || url.pathname.includes('/health') || url.pathname.includes('/api/')) return;
   if (e.request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')) {
     /* Pehle fresh page, net na ho to saved page */
     e.respondWith(
