@@ -10,7 +10,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 3,
+  status: 'ok', app: 'rtf-chess-online', version: 4,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
@@ -23,7 +23,10 @@ app.get('/api/ice', (req, res) => {
   const secret = process.env.TURN_SECRET || 'openrelayprojectsecret';
   const host = process.env.TURN_HOST || 'staticauth.openrelay.metered.ca';
   const expiry = Math.floor(Date.now() / 1000) + 6 * 3600;
-  const username = String(expiry);
+  /* Canonical TURN REST format: "<expiry>:<label>" — coturn expiry ko
+     colon se pehle wale hisse se padhta hai, label bina kuch server
+     credential reject kar sakte hain. */
+  const username = expiry + ':rtfchess';
   const credential = crypto.createHmac('sha1', secret).update(username).digest('base64');
   res.set('Cache-Control', 'no-store');
   res.json({
@@ -33,7 +36,8 @@ app.get('/api/ice', (req, res) => {
       { urls: 'turn:' + host + ':80', username, credential },
       { urls: 'turn:' + host + ':80?transport=tcp', username, credential },
       { urls: 'turn:' + host + ':443', username, credential },
-      { urls: 'turn:' + host + ':443?transport=tcp', username, credential }
+      { urls: 'turn:' + host + ':443?transport=tcp', username, credential },
+      { urls: 'turns:' + host + ':443?transport=tcp', username, credential }
     ]
   });
 });
@@ -162,8 +166,10 @@ io.on('connection', socket => {
   socket.on('cancelWait', () => {
     leaveQueue(socket);
     const room = rooms.get(socket.data.room || '');
-    if (room && !room.started) { rooms.delete(room.code); socket.leave(room.code); }
-    socket.data.room = null;
+    if (room && !room.started) { rooms.delete(room.code); socket.leave(room.code); socket.data.room = null; }
+    /* Game chal raha ho to seat/room mat todo: warna rtc signaling relay
+       aur disconnect notice dono band ho jate hain. Wapas aane par rejoin
+       wahi seat sambhal lega. */
   });
 
   socket.on('rejoin', ({ code, token } = {}) => {
