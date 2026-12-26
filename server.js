@@ -9,7 +9,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 1,
+  status: 'ok', app: 'rtf-chess-online', version: 2,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 
