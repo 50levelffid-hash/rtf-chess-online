@@ -10,7 +10,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 4,
+  status: 'ok', app: 'rtf-chess-online', version: 5, moveTimerMs: MOVE_TIMER_MS,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
@@ -45,6 +45,13 @@ app.get('/api/ice', (req, res) => {
 const rooms = new Map();      // code -> room
 let waiting = null;           // {socket, name, token}
 const GRACE_MS = 60000;
+/* Online 1v1 per-move timer: har chaal ke liye 60 second, server hi
+   authoritative hai. Time khatm ho to usi player ki taraf se medium
+   bot chaal chal deta hai (best nahi — medium engine galti bhi karta
+   hai), phir dusre player ka 60 second shuru. Test ke liye env se
+   chhota kar sakte ho: MOVE_TIMER_MS=900. AI/offline mode client par
+   chalta hai, wahan ye timer nahi lagta. */
+const MOVE_TIMER_MS = Math.max(250, parseInt(process.env.MOVE_TIMER_MS, 10) || 60000);
 
 function toFEN(st) {
   let rows = [];
@@ -75,11 +82,24 @@ function makeRoom() {
     state: C.parseFEN(C.START_FEN),
     history: [], historyUCI: [], posCounts: {},
     players: { w: null, b: null },   // {id, name, token, connected, timer}
-    started: false, over: false, result: null, lastMove: null, rematch: {}
+    started: false, over: false, result: null, lastMove: null, rematch: {},
+    turnDeadline: null, turnTimer: null, turnSeq: 0, lastAutoMove: null
   };
   room.posCounts[posKey(room.state)] = 1;
   rooms.set(room.code, room);
   return room;
+}
+function timerPayload(room) {
+  const now = Date.now();
+  const active = !!(room.started && !room.over && room.turnDeadline);
+  return {
+    perMoveMs: MOVE_TIMER_MS,
+    turn: room.state.turn,
+    active,
+    deadlineAt: active ? room.turnDeadline : null,
+    serverNow: now,
+    remainingMs: active ? Math.max(0, room.turnDeadline - now) : 0
+  };
 }
 function payload(room) {
   return {
@@ -88,7 +108,9 @@ function payload(room) {
     lastMove: room.lastMove, turn: room.state.turn,
     over: room.over, result: room.result,
     names: { w: room.players.w && room.players.w.name, b: room.players.b && room.players.b.name },
-    connected: { w: !!(room.players.w && room.players.w.connected), b: !!(room.players.b && room.players.b.connected) }
+    connected: { w: !!(room.players.w && room.players.w.connected), b: !!(room.players.b && room.players.b.connected) },
+    timer: timerPayload(room),
+    autoMove: room.lastAutoMove
   };
 }
 function seatOf(room, socket) {
@@ -100,9 +122,56 @@ function joinSeat(socket, room, color, name, token) {
   socket.join(room.code);
   socket.data.room = room.code; socket.data.color = color;
 }
+function clearTurnTimer(room) {
+  if (room.turnTimer) clearTimeout(room.turnTimer);
+  room.turnTimer = null;
+  room.turnDeadline = null;
+  room.turnSeq++;
+}
+function startTurnTimer(room) {
+  clearTurnTimer(room);
+  if (!room.started || room.over) return;
+  const seq = room.turnSeq;
+  room.turnDeadline = Date.now() + MOVE_TIMER_MS;
+  room.turnTimer = setTimeout(() => onTurnTimeout(room, seq), MOVE_TIMER_MS);
+  if (room.turnTimer.unref) room.turnTimer.unref();
+}
+function applyMove(room, m, auto) {
+  const san = C.moveToSAN(room.state, m);
+  const color = room.state.turn;
+  room.state = C.makeMove(room.state, m);
+  room.history.push(san);
+  room.historyUCI.push(C.moveToUCI(m));
+  room.lastMove = { from: m.from, to: m.to };
+  room.lastAutoMove = auto ? { color, san, ply: room.history.length, by: 'medium-bot' } : null;
+  room.posCounts[posKey(room.state)] = (room.posCounts[posKey(room.state)] || 0) + 1;
+  if (!checkEnd(room)) {
+    startTurnTimer(room);           // dusre player ka 60 second shuru
+    io.to(room.code).emit('gameState', payload(room));
+  }
+}
+function onTurnTimeout(room, seq) {
+  if (seq !== room.turnSeq || !room.started || room.over) return;
+  if (!rooms.has(room.code)) return;
+  /* Medium bot: depth kam + kabhi top-chaalon me se dusri chaal, taaki
+     auto chaal best/tagdi na ho. Book bhi band (history ki jagah
+     nakli entry), warna shuruaat me book ki pakki chaal aa jati. */
+  let m = null;
+  try {
+    const res = C.findBestMove(room.state, 'medium', ['__auto__']);
+    if (res && res.move) m = res.move;
+  } catch (e) { /* neeche fallback hai */ }
+  if (!m) {
+    const legal = C.legalMoves(room.state);
+    if (!legal.length) { checkEnd(room); return; }
+    m = legal[Math.floor(Math.random() * legal.length)];
+  }
+  applyMove(room, m, true);
+}
 function startIfReady(room) {
   if (!room.players.w || !room.players.b || room.started) return;
   room.started = true;
+  startTurnTimer(room);             // safed ka pehla 60 second
   for (const c of ['w', 'b']) {
     const p = room.players[c];
     io.to(p.id).emit('matched', {
@@ -114,6 +183,7 @@ function startIfReady(room) {
 }
 function endGame(room, result) {
   if (room.over) return;
+  clearTurnTimer(room);             // game khatm, timer band
   room.over = true; room.result = result;
   io.to(room.code).emit('gameState', payload(room));
 }
@@ -197,13 +267,7 @@ io.on('connection', socket => {
     const m = legal.find(x => x.from === from && x.to === to &&
       (!x.promo || (promo && x.promo.toUpperCase() === String(promo).toUpperCase())));
     if (!m) return socket.emit('moveRejected', { msg: 'Ye chaal galat hai.' });
-    const san = C.moveToSAN(room.state, m);
-    room.state = C.makeMove(room.state, m);
-    room.history.push(san);
-    room.historyUCI.push(C.moveToUCI(m));
-    room.lastMove = { from: m.from, to: m.to };
-    room.posCounts[posKey(room.state)] = (room.posCounts[posKey(room.state)] || 0) + 1;
-    if (!checkEnd(room)) io.to(room.code).emit('gameState', payload(room));
+    applyMove(room, m, false);
   });
 
   socket.on('resign', () => {
@@ -227,6 +291,8 @@ io.on('connection', socket => {
       room.history = []; room.historyUCI = []; room.posCounts = {};
       room.posCounts[posKey(room.state)] = 1;
       room.over = false; room.result = null; room.lastMove = null; room.rematch = {};
+      room.lastAutoMove = null;
+      startTurnTimer(room);         // naye game me safed ka 60 second
       for (const c of ['w', 'b']) {
         const p = room.players[c];
         const s = io.sockets.sockets.get(p.id);

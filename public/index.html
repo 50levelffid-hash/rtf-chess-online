@@ -101,6 +101,21 @@
   .modeHead h3{margin:0;font-size:17px}
   @media(max-width:560px){.modeCard{padding:17px 15px;gap:13px}.modeCard .icon{font-size:44px}.modeCard h2{font-size:19px}.panel{width:min(96vw,340px)}.boardBox{width:min(96vw,560px)}}
   footer{text-align:center;color:#8a795c;font-size:12px;padding:8px 0 20px}
+  /* ===== ONLINE 60s TIMER (sirf online 1v1) ===== */
+  #turnTimer{background:linear-gradient(180deg,#241a10,#171008);border:1px solid #6b4a12;border-radius:14px;padding:10px 14px 12px;margin-bottom:8px;box-shadow:0 10px 26px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,217,112,.15)}
+  #turnTimer .ttTop{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  #turnTimer .ttLabel{font-size:13px;font-weight:800;letter-spacing:1.2px;color:#cbb894;text-transform:uppercase}
+  #turnTimer .ttLabel b{color:#f5ead9}
+  #turnTimer .ttTime{font-size:34px;font-weight:900;line-height:1;color:#ffd970;font-variant-numeric:tabular-nums;letter-spacing:1px;text-shadow:0 2px 10px rgba(242,193,78,.35)}
+  #turnTimer .ttBar{height:8px;border-radius:99px;background:#120e0a;border:1px solid #4a3820;margin-top:9px;overflow:hidden}
+  #turnTimer .ttBar i{display:block;height:100%;width:100%;border-radius:99px;background:linear-gradient(90deg,#e8a91c,#ffd970);transition:width .12s linear}
+  #turnTimer.low{border-color:#a33}
+  #turnTimer.low .ttTime{color:#ff6b5e;text-shadow:0 2px 12px rgba(255,80,60,.45);animation:ttPulse 1s ease-in-out infinite}
+  #turnTimer.low .ttBar i{background:linear-gradient(90deg,#c0392b,#ff6b5e)}
+  @keyframes ttPulse{0%,100%{transform:scale(1)}50%{transform:scale(1.07)}}
+  .clockChip{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:900;font-size:17px;letter-spacing:.5px;color:#cbb894;background:#171008;border:1px solid #4a3820;border-radius:9px;padding:3px 10px;min-width:66px;text-align:center}
+  .clockChip.active{color:#241806;background:linear-gradient(180deg,#ffd970,#e8a91c);border-color:#ffd970;box-shadow:0 4px 14px rgba(242,193,78,.35)}
+  .clockChip.low{color:#fff;background:linear-gradient(180deg,#e05244,#b03024);border-color:#ff8a7a}
 </style>
 </head>
 <body>
@@ -155,9 +170,13 @@
 </header>
 <div class="wrap">
   <div class="boardBox">
-    <div class="playerBar"><span id="topName">⚫ Kaala</span><span class="cap" id="topCap"></span><span class="score" id="topScore"></span></div>
+    <div class="playerBar"><span id="topName">⚫ Kaala</span><span class="cap" id="topCap"></span><span class="score" id="topScore"></span><span class="clockChip hidden" id="topClock">1:00</span></div>
+    <div id="turnTimer" class="hidden" role="timer" aria-label="Chaal ka timer">
+      <div class="ttTop"><span class="ttLabel" id="ttLabel">⏱ Chaal ka time</span><span class="ttTime" id="ttTime">1:00</span></div>
+      <div class="ttBar"><i id="ttFill"></i></div>
+    </div>
     <div id="board"></div>
-    <div class="playerBar"><span id="botName">⚪ Safed</span><span class="cap" id="botCap"></span><span class="score" id="botScore"></span></div>
+    <div class="playerBar"><span id="botName">⚪ Safed</span><span class="cap" id="botCap"></span><span class="score" id="botScore"></span><span class="clockChip hidden" id="botClock">1:00</span></div>
   </div>
   <div class="panel">
     <div id="status">Safed ki chaal hai</div>
@@ -197,7 +216,7 @@
       </div>
       <div id="micStatus" style="font-size:13px;color:#f2c14e;margin:8px 0;min-height:18px">🎤 Mic band hai. Match milne par awaaz connect hogi.</div>
       <div class="row"><button id="audioUnlockBtn" style="display:none">🔊 Dost Ki Awaaz Chalu Karo</button></div>
-      <div class="note">🔊 Dost ki awaaz bina mic on kiye sunai degi. Bolne ke liye hi 🎤 Mic On karna padega, browser permission mangega to Allow karna. App me mic permission band ho to phone Settings &gt; Apps &gt; RTF Chess Online &gt; Permissions &gt; Microphone Allow karo. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
+      <div class="note">⏱ <b>Har chaal ke liye 60 second</b> milenge. Time khatm ho jaye to tumhari taraf se medium bot apne aap chaal chal dega, phir dost ka timer shuru hoga.<br>🔊 Dost ki awaaz bina mic on kiye sunai degi. Bolne ke liye hi 🎤 Mic On karna padega, browser permission mangega to Allow karna. App me mic permission band ho to phone Settings &gt; Apps &gt; RTF Chess Online &gt; Permissions &gt; Microphone Allow karo. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
       <audio id="remoteAudio" autoplay playsinline></audio>
     </div>
     <div id="friendOpts" style="display:none">
@@ -590,6 +609,7 @@ const GLYPH={K:'♚',Q:'♛',R:'♜',B:'♝',N:'♞',P:'♟'};
 let state,mode='ai',diff='hard',humanColor='w',flipped=false;
 let socket=null,myColor='w',roomCode=null,opponentName='',onlineStarted=false;
 let onlineSoundCode=null,onlineSoundHistoryLen=null;
+let onlineTimer=null; /* server se aaya 60s timer {perMoveMs,turn,active,localDeadline} */
 const myToken=(()=>{try{let t=localStorage.getItem('rtfChessToken');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('rtfChessToken',t);}return t;}catch(e){return 'tok'+Math.random().toString(36).slice(2);}})();
 let selected=-1,legalCache=[],history=[],historyUCI=[],posCounts={},gameOver=false,thinking=false,lastMove=null,hintMove=null;
 const $=id=>document.getElementById(id);
@@ -680,6 +700,7 @@ function render(){
   $('moves').innerHTML=mh||'<span style="color:#8a795c">Abhi koi chaal nahi</span>';
   $('moves').scrollTop=$('moves').scrollHeight;
   updateStatus();
+  updateTimerUI();
 }
 function updateStatus(msg,cls){
   const el=$('status');
@@ -694,6 +715,34 @@ function updateStatus(msg,cls){
   if(inCheck(state,white))s+=' — Shah! (Check)';
   el.textContent=s;el.className='';
 }
+/* ===== Online 60s timer UI (AI/offline par kabhi nahi dikhta) ===== */
+function fmtClock(ms){
+  const sec=Math.max(0,Math.ceil(ms/1000));
+  return Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0');
+}
+function updateTimerUI(){
+  const strip=$('turnTimer'),topC=$('topClock'),botC=$('botClock');
+  const show=mode==='online'&&onlineStarted&&onlineTimer&&onlineTimer.active&&!gameOver;
+  strip.classList.toggle('hidden',!show);
+  topC.classList.toggle('hidden',!show);
+  botC.classList.toggle('hidden',!show);
+  if(!show)return;
+  const remain=Math.max(0,onlineTimer.localDeadline-Date.now());
+  const low=remain<=10000;
+  $('ttTime').textContent=fmtClock(remain);
+  $('ttFill').style.width=Math.max(0,Math.min(100,remain/onlineTimer.perMoveMs*100))+'%';
+  strip.classList.toggle('low',low);
+  const mine=onlineTimer.turn===myColor;
+  $('ttLabel').innerHTML='⏱ '+(mine?'<b>Tumhari chaal</b>':'<b>'+(opponentName||'Dost')+' ki chaal</b>');
+  const topColor=flipped?'w':'b',botColor=flipped?'b':'w';
+  for(const [el,color] of [[topC,topColor],[botC,botColor]]){
+    const active=color===onlineTimer.turn;
+    el.textContent=fmtClock(active?remain:onlineTimer.perMoveMs);
+    el.classList.toggle('active',active);
+    el.classList.toggle('low',active&&low);
+  }
+}
+setInterval(updateTimerUI,100);
 function endCheck(){
   const moves=legalMoves(state);
   const white=state.turn==='w';
@@ -1020,6 +1069,13 @@ function applyServerState(s){
     const kind=(s.result&&s.result.includes('checkmate'))?'checkmate':soundKindForMove(soundSan,state);
     playMoveSound(kind,soundSan.includes('x'));
   }
+  if(s.timer){
+    onlineTimer={perMoveMs:s.timer.perMoveMs||60000,turn:s.timer.turn,active:!!s.timer.active&&!s.over,
+      localDeadline:Date.now()+(s.timer.remainingMs||0)};
+  }else onlineTimer=null;
+  if(soundSan&&s.autoMove&&s.autoMove.ply===newHistory.length){
+    setOnlineStatus('⏱ Time khatm! '+(s.autoMove.color===myColor?'Tumhari':'Dost ki')+' taraf se medium bot ne chaal chali: '+s.autoMove.san);
+  }
   lastMove=s.lastMove;selected=-1;hintMove=null;
   if(s.names){const oc=myColor==='w'?'b':'w';if(s.names[oc])opponentName=s.names[oc];}
   gameOver=!!s.over;
@@ -1034,7 +1090,7 @@ function applyServerState(s){
 }
 function leaveOnline(){
   if(socket)socket.emit('cancelWait');
-  onlineStarted=false;roomCode=null;localStorage.removeItem('rtfChessRoom');
+  onlineStarted=false;roomCode=null;onlineTimer=null;updateTimerUI();localStorage.removeItem('rtfChessRoom');
   closeVoice();
 }
 $('findMatch').onclick=()=>{setOnlineStatus('🔍 Match dhundh raha hun…');if(!connectOnline())return;leaveOnlineSoft();socket.emit('findMatch',{name:myName(),token:myToken});};
@@ -1043,7 +1099,7 @@ $('joinRoom').onclick=()=>{const code=$('joinCode').value.trim();
   if(code.length!==6){setOnlineStatus('❌ 6-digit code dalo.');return;}
   setOnlineStatus('🚪 Join ho raha hai…');if(!connectOnline())return;leaveOnlineSoft();
   socket.emit('joinRoom',{code,name:myName(),token:myToken});};
-function leaveOnlineSoft(){if(onlineStarted)closeVoice();onlineStarted=false;if(socket)socket.emit('cancelWait');}
+function leaveOnlineSoft(){if(onlineStarted)closeVoice();onlineStarted=false;onlineTimer=null;updateTimerUI();if(socket)socket.emit('cancelWait');}
 $('resignBtn').onclick=()=>{if(socket&&onlineStarted)socket.emit('resign');};
 $('rematchBtn').onclick=()=>{if(socket)socket.emit('rematch');setOnlineStatus('🔁 Dost ke haan ka wait hai…');};
 
