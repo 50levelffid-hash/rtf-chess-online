@@ -195,7 +195,9 @@
         <button id="resignBtn">🏳️ Haar Maan Lo</button>
         <button id="rematchBtn" style="display:none">🔁 Phir Khelo</button>
       </div>
-      <div class="note">🔊 Dost ki awaaz bina mic on kiye sunai degi. Bolne ke liye hi 🎤 Mic On karna padega, browser permission mangega to Allow karna. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
+      <div id="micStatus" style="font-size:13px;color:#f2c14e;margin:8px 0;min-height:18px">🎤 Mic band hai. Match milne par awaaz connect hogi.</div>
+      <div class="row"><button id="audioUnlockBtn" style="display:none">🔊 Dost Ki Awaaz Chalu Karo</button></div>
+      <div class="note">🔊 Dost ki awaaz bina mic on kiye sunai degi. Bolne ke liye hi 🎤 Mic On karna padega, browser permission mangega to Allow karna. App me mic permission band ho to phone Settings &gt; Apps &gt; RTF Chess Online &gt; Permissions &gt; Microphone Allow karo. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
       <audio id="remoteAudio" autoplay playsinline></audio>
     </div>
     <div id="friendOpts" style="display:none">
@@ -995,23 +997,29 @@ function connectOnline(){
   socket.on('opponentLeft',d=>setOnlineStatus('⚠️ '+d.msg));
   socket.on('rematchOffer',()=>setOnlineStatus('🔁 Dost phir khelna chahta hai — Phir Khelo dabao.'));
   socket.on('rtc-offer',async d=>{
-    ensurePc();
-    const polite=(myColor==='b'); /* kaala polite, safed impolite: dono ek saath offer karein to takraav nahi */
-    const collision=makingOffer||pc.signalingState!=='stable';
-    if(collision&&!polite)return; /* impolite apna offer rakhta hai */
     try{
-      if(collision)await pc.setLocalDescription({type:'rollback'});
+      await ensurePc();
+      const polite=(myColor==='b'); /* kaala polite, safed impolite */
+      const collision=makingOffer||pc.signalingState!=='stable';
+      if(collision&&!polite){setMicStatus('🎤 Awaaz connect ho rahi hai…');return;}
+      if(collision){try{await pc.setLocalDescription({type:'rollback'});}catch(e){/* kuch WebView me implicit rollback hota hai */}}
       await pc.setRemoteDescription(d);
       await flushIce();
-      syncTransceiverDirection();
       const ans=await pc.createAnswer();await pc.setLocalDescription(ans);
       socket.emit('rtc-answer',pc.localDescription);
-    }catch(e){}
+      setMicStatus('🎤 Awaaz connect ho rahi hai…');
+    }catch(e){setMicStatus('❌ Awaaz connect nahi hui ('+(e&&e.name||'error')+'). Mic band karke phir on karo, ya naya match lo.');}
   });
-  socket.on('rtc-answer',async d=>{if(pc&&pc.signalingState==='have-local-offer'){try{await pc.setRemoteDescription(d);await flushIce();}catch(e){}}});
-  socket.on('rtc-ice',async d=>{if(!d)return;ensurePc();if(pc.remoteDescription){try{await pc.addIceCandidate(d);}catch(e){}}else pendingIce.push(d);});
-  socket.on('rtc-ready',()=>{if(myColor==='w')startRtc();});
-  socket.on('rtc-bye',()=>setOnlineStatus('🎤 Dost ne mic band kar diya. Tumhari awaaz use phir bhi sunai degi agar tumhara mic on hai.'));
+  socket.on('rtc-answer',async d=>{
+    if(!pc)return;
+    if(pc.signalingState!=='have-local-offer')return;
+    try{await pc.setRemoteDescription(d);await flushIce();setMicStatus('🎤 Awaaz connect ho rahi hai…');}
+    catch(e){setMicStatus('❌ Awaaz ka jawab nahi laga ('+(e&&e.name||'error')+'). Naya match try karo.');}
+  });
+  socket.on('rtc-ice',async d=>{if(!d)return;try{await ensurePc();}catch(e){return;}if(pc.remoteDescription){try{await pc.addIceCandidate(d);}catch(e){}}else pendingIce.push(d);});
+  socket.on('rtc-ready',async()=>{if(myColor==='w')await startRtc(true);});
+  socket.on('rtc-restart',async()=>{if(myColor==='w')await restartRtc();});
+  socket.on('rtc-bye',()=>setMicStatus('🔇 Dost ne mic band kar diya. Tumhara mic on hai to tumhari awaaz use jayegi.'));
 }
 function applyServerState(s){
   if(!s)return;
@@ -1058,102 +1066,208 @@ $('resignBtn').onclick=()=>{if(socket&&onlineStarted)socket.emit('resign');};
 $('rematchBtn').onclick=()=>{if(socket)socket.emit('rematch');setOnlineStatus('🔁 Dost ke haan ka wait hai…');};
 
 /* ---- Mic voice (WebRTC) ----
-   Sunna hamesha on: match milte hi recvonly peer ban jata hai, mic off ho
-   tab bhi dost ki awaaz aati hai. Mic On karne par wahi peer par apna
-   track jud jata hai (renegotiate), Mic Band karne par sirf apna track
-   hat-ta hai — peer band nahi hota, sunna chalta rehta hai. */
+   Sunna hamesha on, bolna mic se. Trick: audio transceiver hamesha
+   sendrecv rehta hai, mic off ho to sender track null rehta hai.
+   Isse m-line kabhi inactive nahi hoti aur Mic On/Off par dobara
+   negotiation (renegotiate) ki zaroorat hi nahi padti — replaceTrack
+   se awaaz turant jaane lagti hai. Pehla offer sirf safed bhejta hai,
+   kaala rtc-ready bhejta hai, taaki dono ke offer takrayein nahi.
+   TURN credential server /api/ice se time-limited milta hai, kyunki
+   purana fixed openrelay username/credential ab kaam nahi karta aur
+   mobile network (CGNAT) par bina TURN awaaz connect hi nahi hoti. */
 let pc=null,micStream=null,micOn=false,makingOffer=false,pendingIce=[],rtcRoom=null;
+let iceCache=null,iceCacheAt=0,rtcRetries=0,remoteTrackLive=false;
+function setMicStatus(s){const el=$('micStatus');if(el)el.textContent=s;}
+function showUnlock(show){const b=$('audioUnlockBtn');if(b)b.style.display=show?'':'none';}
+async function tryPlayRemote(){
+  const a=$('remoteAudio');if(!a||!a.srcObject)return;
+  a.muted=false;a.volume=1;
+  try{await a.play();showUnlock(false);}
+  catch(e){showUnlock(true);setMicStatus('🔇 Dost ki awaaz aa rahi hai par phone ne roki hai — neeche 🔊 Dost Ki Awaaz Chalu Karo dabao.');}
+}
+$('audioUnlockBtn').onclick=async()=>{
+  const a=$('remoteAudio');
+  try{if(a){a.muted=false;a.volume=1;await a.play();}showUnlock(false);
+    setMicStatus(micOn?'🎤 Mic connect hai, baat karo!':'🔊 Dost ki awaaz chalu ho gayi. Bolne ke liye Mic On karo.');}
+  catch(e){setMicStatus('❌ Awaaz chalu nahi hui. Phone ka volume badhao aur phir dabao.');}
+};
 function audioTransceiver(){
   if(!pc)return null;
-  return pc.getTransceivers().find(t=>t.receiver&&t.receiver.track&&t.receiver.track.kind==='audio')||null;
-}
-function syncTransceiverDirection(){
-  const tr=audioTransceiver();if(!tr)return;
-  try{tr.direction=micOn?'sendrecv':'recvonly';}catch(e){}
+  return pc.getTransceivers().find(t=>t.receiver&&t.receiver.track&&t.receiver.track.kind==='audio')||pc.getTransceivers()[0]||null;
 }
 async function flushIce(){
   const q=pendingIce;pendingIce=[];
   for(const c of q){try{await pc.addIceCandidate(c);}catch(e){}}
 }
-function ensurePc(){
-  if(pc&&rtcRoom===roomCode&&pc.connectionState!=='closed'&&pc.connectionState!=='failed')return pc;
+async function fetchIceServers(){
+  if(iceCache&&Date.now()-iceCacheAt<30*60*1000)return iceCache;
+  try{
+    const ctl=(typeof AbortController!=='undefined')?new AbortController():null;
+    const timer=ctl?setTimeout(()=>ctl.abort(),4000):null;
+    const res=await fetch('/api/ice',{cache:'no-store',signal:ctl?ctl.signal:undefined});
+    if(timer)clearTimeout(timer);
+    const data=await res.json();
+    if(data&&Array.isArray(data.iceServers)&&data.iceServers.length){
+      iceCache=data.iceServers;iceCacheAt=Date.now();return iceCache;
+    }
+    throw new Error('ice khaali');
+  }catch(e){
+    /* TURN na mile to STUN se try karo, par screen par bata do */
+    setMicStatus('⚠️ Awaaz ka relay (TURN) nahi mila, seedha connect try ho raha hai. Na ho to dono ek hi Wi-Fi par try karo.');
+    return [{urls:'stun:stun.l.google.com:19302'},{urls:'stun:stun.cloudflare.com:3478'}];
+  }
+}
+async function ensurePc(){
+  if(pc&&rtcRoom===roomCode&&pc.connectionState!=='closed')return pc;
   if(pc){try{pc.close();}catch(e){}pc=null;}
-  pendingIce=[];makingOffer=false;rtcRoom=roomCode;
-  pc=new RTCPeerConnection({iceServers:[
-    {urls:'stun:stun.l.google.com:19302'},
-    {urls:'turn:openrelay.metered.ca:80',username:'openrelayproject',credential:'openrelayproject'},
-    {urls:'turn:openrelay.metered.ca:443',username:'openrelayproject',credential:'openrelayproject'}
-  ]});
-  pc.onicecandidate=e=>{if(e.candidate&&socket)socket.emit('rtc-ice',e.candidate);};
-  pc.ontrack=e=>{
+  pendingIce=[];makingOffer=false;rtcRoom=roomCode;remoteTrackLive=false;
+  const iceServers=await fetchIceServers();
+  const myPc=new RTCPeerConnection({iceServers,iceCandidatePoolSize:4});
+  pc=myPc;
+  myPc.onicecandidate=e=>{if(e.candidate&&socket)socket.emit('rtc-ice',e.candidate);};
+  myPc.onicecandidateerror=e=>{
+    if(e&&e.errorCode&&e.errorCode!==701)
+      setMicStatus('⚠️ Awaaz ka raasta nahi mil raha (code '+e.errorCode+'). Connect try jaari hai…');
+  };
+  myPc.ontrack=e=>{
     const a=$('remoteAudio');
     a.srcObject=(e.streams&&e.streams[0])||new MediaStream([e.track]);
-    a.play().catch(()=>{});
-    setOnlineStatus(micOn?'🎤 Dost ki awaaz aa rahi hai, baat karo!':'🔊 Dost ki awaaz sunai degi. Bolne ke liye Mic On karo.');
+    remoteTrackLive=!e.track.muted;
+    e.track.onunmute=()=>{remoteTrackLive=true;
+      setMicStatus(micOn?'🎤 Dost ki awaaz aa rahi hai, baat karo!':'🔊 Dost ki awaaz aa rahi hai. Bolne ke liye Mic On karo.');tryPlayRemote();};
+    e.track.onmute=()=>{remoteTrackLive=false;};
+    tryPlayRemote();
   };
-  pc.onconnectionstatechange=()=>{
-    if(pc.connectionState==='connected')
-      setOnlineStatus(micOn?'🎤 Mic connect ho gaya, baat karo!':'🔊 Awaaz connect ho gayi. Dost bolega to sunai dega, bolne ke liye Mic On karo.');
-    if(pc.connectionState==='failed'){try{pc.restartIce();}catch(e){}}
+  myPc.oniceconnectionstatechange=()=>{
+    const s=myPc.iceConnectionState;
+    if(s==='checking')setMicStatus('🎤 Awaaz connect ho rahi hai…');
+    if(s==='connected'||s==='completed'){rtcRetries=0;
+      setMicStatus(micOn?'🎤 Mic connect ho gaya, baat karo!':'🔊 Awaaz connect ho gayi. Dost bolega to sunai dega, bolne ke liye Mic On karo.');
+      tryPlayRemote();}
+    if(s==='disconnected')setMicStatus('⚠️ Awaaz ka connection hil raha hai, wapas judne ka wait karo…');
+    if(s==='failed')handleRtcFailed();
   };
-  /* pehle se ek audio m-line: mic off = recvonly (sirf sunna) */
-  const tr=pc.addTransceiver('audio',{direction:micOn?'sendrecv':'recvonly'});
+  myPc.onconnectionstatechange=()=>{
+    if(myPc.connectionState==='failed')handleRtcFailed();
+  };
+  /* hamesha sendrecv: mic off = sender track null, m-line active rehti hai */
+  const tr=myPc.addTransceiver('audio',{direction:'sendrecv'});
   if(micOn&&micStream){const t=micStream.getAudioTracks()[0];if(t)tr.sender.replaceTrack(t).catch(()=>{});}
-  pc.onnegotiationneeded=()=>{negotiate();};
   return pc;
 }
-async function negotiate(){
-  if(!pc||makingOffer||pc.signalingState!=='stable'||!socket)return;
+async function negotiate(iceRestart){
+  if(!pc||makingOffer||!socket)return false;
+  if(pc.signalingState!=='stable')return false;
   makingOffer=true;
   try{
-    syncTransceiverDirection();
-    const offer=await pc.createOffer();
-    if(pc.signalingState!=='stable')return;
+    const offer=await pc.createOffer(iceRestart?{iceRestart:true}:undefined);
+    if(pc.signalingState!=='stable')return false;
     await pc.setLocalDescription(offer);
     socket.emit('rtc-offer',pc.localDescription);
-  }catch(e){}finally{makingOffer=false;}
+    return true;
+  }catch(e){
+    setMicStatus('❌ Awaaz ka offer nahi gaya ('+(e&&e.name||'error')+').');
+    return false;
+  }finally{makingOffer=false;}
 }
-async function startRtc(){
-  ensurePc();
-  if(myColor==='w')await negotiate();       /* safed pehla offer bhejta hai, mic ho ya na ho */
-  else if(socket)socket.emit('rtc-ready',{});/* kaala taiyaar hai, safed offer karega */
+async function startRtc(fromReady){
+  try{
+    await ensurePc();
+    if(myColor==='w'){
+      if(pc.remoteDescription&&pc.connectionState==='connected')return;
+      if(pc.signalingState==='stable'&&!pc.remoteDescription){
+        setMicStatus('🎤 Awaaz connect ho rahi hai…');
+        await negotiate(false);
+      }else if(fromReady&&pc.signalingState==='have-local-offer'){
+        /* dost taiyaar hai par jawab nahi aaya: offer phir bhejo */
+        try{await pc.setLocalDescription({type:'rollback'});}catch(e){}
+        await negotiate(false);
+      }
+    }else if(socket&&!fromReady){
+      setMicStatus('🎤 Awaaz connect ho rahi hai…');
+      socket.emit('rtc-ready',{});
+    }
+  }catch(e){setMicStatus('❌ Awaaz shuru nahi hui ('+(e&&e.name||'error')+').');}
+}
+async function restartRtc(){
+  if(myColor!=='w'){if(socket)socket.emit('rtc-restart',{});return;}
+  try{
+    await ensurePc();
+    if(pc.signalingState!=='stable'){try{await pc.setLocalDescription({type:'rollback'});}catch(e){}}
+    setMicStatus('🎤 Awaaz phir se connect ho rahi hai…');
+    await negotiate(true);
+  }catch(e){setMicStatus('❌ Awaaz phir connect nahi hui ('+(e&&e.name||'error')+').');}
+}
+function handleRtcFailed(){
+  if(rtcRetries>=3){
+    setMicStatus('❌ Awaaz connect nahi ho payi. Dono app band karke phir kholo, naya match lo. Ek hi Wi-Fi par ho to zyada pakka chalega.');
+    return;
+  }
+  rtcRetries++;
+  setMicStatus('⚠️ Awaaz connect nahi hui, phir try ho raha hai ('+rtcRetries+'/3)…');
+  setTimeout(()=>{restartRtc();},800*rtcRetries);
 }
 $('micBtn').onclick=async()=>{
   if(micOn){micOff();return;}
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
+    setMicStatus('❌ Is app/browser me mic nahi khul raha. HTTPS link ya app ka naya version use karo.');
+    return;
+  }
   try{
     micStream=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
-  }catch(e){setOnlineStatus('❌ Mic permission nahi mili. Browser me Allow karo, phir dabao.');return;}
+  }catch(e){
+    const n=e&&e.name||'';
+    if(n==='NotAllowedError'||n==='SecurityError')
+      setMicStatus('❌ Mic permission nahi mili. Allow karo. App me band ho to Settings > Apps > RTF Chess Online > Permissions > Microphone Allow karo, phir dabao.');
+    else if(n==='NotFoundError'||n==='OverconstrainedError')
+      setMicStatus('❌ Phone me mic nahi mila. Dusra app band karke phir try karo.');
+    else if(n==='NotReadableError'||n==='AbortError')
+      setMicStatus('❌ Mic koi dusra app use kar raha hai. Call/recording band karke phir dabao.');
+    else setMicStatus('❌ Mic on nahi hua ('+(n||'error')+'). Phir try karo.');
+    return;
+  }
+  const track=micStream.getAudioTracks()[0];
+  if(track){track.enabled=true;
+    track.onended=()=>{if(micOn){micOn=false;const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
+      setMicStatus('⚠️ Mic band ho gaya. Phir Mic On dabao.');}};}
   micOn=true;$('micBtn').textContent='🔇 Mic Band Karo';$('micBtn').classList.add('on');
   if(onlineStarted){
-    ensurePc();
-    const tr=audioTransceiver(),t=micStream.getAudioTracks()[0];
-    if(tr&&t){try{await tr.sender.replaceTrack(t);}catch(e){}}
-    syncTransceiverDirection();
-    await negotiate(); /* sendrecv wala naya offer dost tak */
-    setOnlineStatus('🎤 Mic on hai, dost ko tumhari awaaz jayegi.');
-  }else setOnlineStatus('🎤 Mic on hai. Match milte hi dost se baat hogi.');
+    try{
+      await ensurePc();
+      const tr=audioTransceiver();
+      if(tr&&track)await tr.sender.replaceTrack(track); /* sendrecv pehle se hai, renegotiate nahi chahiye */
+      if(pc.connectionState==='connected'||pc.iceConnectionState==='connected'||pc.iceConnectionState==='completed')
+        setMicStatus('🎤 Mic on hai, dost ko tumhari awaaz ja rahi hai.');
+      else{
+        setMicStatus('🎤 Mic on hai, awaaz connect ho rahi hai…');
+        if(myColor==='w'&&pc.signalingState==='stable'&&!pc.remoteDescription)await negotiate(false);
+        else if(myColor==='b'&&socket&&!pc.remoteDescription)socket.emit('rtc-ready',{});
+      }
+    }catch(e){setMicStatus('❌ Mic dost tak nahi juda ('+(e&&e.name||'error')+'). Mic band karke phir on karo.');}
+  }else setMicStatus('🎤 Mic on hai. Match milte hi dost se baat hogi.');
 };
 async function micOff(){
-  /* sirf bolna band, sunna chalta rahega: peer band NAHI karte */
+  /* sirf bolna band, sunna chalta rahega: peer band NAHI karte, renegotiate bhi nahi */
   micOn=false;
   const tr=audioTransceiver();
   if(tr){try{await tr.sender.replaceTrack(null);}catch(e){}}
   if(micStream)micStream.getTracks().forEach(t=>t.stop());
   micStream=null;
-  syncTransceiverDirection();
   const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
-  if(socket&&onlineStarted){socket.emit('rtc-bye',{});negotiate();}
-  setOnlineStatus('🔇 Mic band. Dost ki awaaz phir bhi sunai degi.');
+  if(socket&&onlineStarted)socket.emit('rtc-bye',{});
+  setMicStatus('🔇 Mic band. Dost ki awaaz phir bhi sunai degi.');
 }
 function closeVoice(){
   if(micStream)micStream.getTracks().forEach(t=>t.stop());
-  micStream=null;micOn=false;pendingIce=[];rtcRoom=null;
+  micStream=null;micOn=false;pendingIce=[];rtcRoom=null;rtcRetries=0;remoteTrackLive=false;
   if(pc){try{pc.close();}catch(e){}pc=null;}
   const a=$('remoteAudio');if(a)a.srcObject=null;
+  showUnlock(false);
   const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
+  setMicStatus('🎤 Mic band hai. Match milne par awaaz connect hogi.');
 }
 /* autoplay roka gaya ho to pehle tap par dost ki awaaz chalu kar do */
-document.addEventListener('pointerdown',()=>{const a=$('remoteAudio');if(a&&a.srcObject&&a.paused)a.play().catch(()=>{});},{passive:true});
+document.addEventListener('pointerdown',()=>{const a=$('remoteAudio');if(a&&a.srcObject&&a.paused)tryPlayRemote();},{passive:true});
 
 /* ===== START: splash -> lobby, offline cache ===== */
 refreshNameUI();
