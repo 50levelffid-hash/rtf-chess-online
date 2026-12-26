@@ -1,6 +1,7 @@
 'use strict';
 const express = require('express');
 const http = require('http');
+const crypto = require('crypto');
 const { Server } = require('socket.io');
 const C = require('./public/chess.js');
 
@@ -9,9 +10,33 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 2,
+  status: 'ok', app: 'rtf-chess-online', version: 3,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
+/* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
+   awaaz connect nahi hoti. Purana fixed openrelay username/credential
+   ab kaam nahi karta, isliye Open Relay ke documented static-auth se
+   time-limited credential banta hai: username = expiry time,
+   credential = base64(HMAC-SHA1(secret, username)). Apna TURN ho to
+   TURN_SECRET / TURN_HOST env se badal sakte ho. */
+app.get('/api/ice', (req, res) => {
+  const secret = process.env.TURN_SECRET || 'openrelayprojectsecret';
+  const host = process.env.TURN_HOST || 'staticauth.openrelay.metered.ca';
+  const expiry = Math.floor(Date.now() / 1000) + 6 * 3600;
+  const username = String(expiry);
+  const credential = crypto.createHmac('sha1', secret).update(username).digest('base64');
+  res.set('Cache-Control', 'no-store');
+  res.json({
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun.cloudflare.com:3478' },
+      { urls: 'turn:' + host + ':80', username, credential },
+      { urls: 'turn:' + host + ':80?transport=tcp', username, credential },
+      { urls: 'turn:' + host + ':443', username, credential },
+      { urls: 'turn:' + host + ':443?transport=tcp', username, credential }
+    ]
+  });
+});
 
 const rooms = new Map();      // code -> room
 let waiting = null;           // {socket, name, token}
@@ -206,7 +231,7 @@ io.on('connection', socket => {
   });
 
   // WebRTC mic signaling — sirf usi room ke dusre player ko
-  for (const ev of ['rtc-offer', 'rtc-answer', 'rtc-ice', 'rtc-ready', 'rtc-bye']) {
+  for (const ev of ['rtc-offer', 'rtc-answer', 'rtc-ice', 'rtc-ready', 'rtc-restart', 'rtc-bye']) {
     socket.on(ev, data => {
       const room = rooms.get(socket.data.room || '');
       if (!room || !seatOf(room, socket)) return;
