@@ -10,7 +10,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 5, moveTimerMs: MOVE_TIMER_MS,
+  status: 'ok', app: 'rtf-chess-online', version: 6, moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
@@ -52,6 +52,9 @@ const GRACE_MS = 60000;
    chhota kar sakte ho: MOVE_TIMER_MS=900. AI/offline mode client par
    chalta hai, wahan ye timer nahi lagta. */
 const MOVE_TIMER_MS = Math.max(250, parseInt(process.env.MOVE_TIMER_MS, 10) || 60000);
+/* Ek match me kul 4 timeout = haar. Ginti server par rehti hai,
+   refresh/rejoin se nahi mit ti, rematch par zero ho jati hai. */
+const TIMEOUT_LIMIT = 4;
 
 function toFEN(st) {
   let rows = [];
@@ -83,7 +86,8 @@ function makeRoom() {
     history: [], historyUCI: [], posCounts: {},
     players: { w: null, b: null },   // {id, name, token, connected, timer}
     started: false, over: false, result: null, lastMove: null, rematch: {},
-    turnDeadline: null, turnTimer: null, turnSeq: 0, lastAutoMove: null
+    turnDeadline: null, turnTimer: null, turnSeq: 0, lastAutoMove: null,
+    timeouts: { w: 0, b: 0 }
   };
   room.posCounts[posKey(room.state)] = 1;
   rooms.set(room.code, room);
@@ -110,6 +114,8 @@ function payload(room) {
     names: { w: room.players.w && room.players.w.name, b: room.players.b && room.players.b.name },
     connected: { w: !!(room.players.w && room.players.w.connected), b: !!(room.players.b && room.players.b.connected) },
     timer: timerPayload(room),
+    timeouts: { w: room.timeouts.w, b: room.timeouts.b },
+    timeoutLimit: TIMEOUT_LIMIT,
     autoMove: room.lastAutoMove
   };
 }
@@ -153,6 +159,14 @@ function applyMove(room, m, auto) {
 function onTurnTimeout(room, seq) {
   if (seq !== room.turnSeq || !room.started || room.over) return;
   if (!rooms.has(room.code)) return;
+  const color = room.state.turn;
+  room.timeouts[color]++;
+  if (room.timeouts[color] >= TIMEOUT_LIMIT) {
+    /* Chautha timeout: auto chaal nahi, wahi player haar gaya */
+    room.lastAutoMove = null;
+    endGame(room, color === 'w' ? 'black-wins-timeouts' : 'white-wins-timeouts');
+    return;
+  }
   /* Medium bot: depth kam + kabhi top-chaalon me se dusri chaal, taaki
      auto chaal best/tagdi na ho. Book bhi band (history ki jagah
      nakli entry), warna shuruaat me book ki pakki chaal aa jati. */
@@ -292,6 +306,7 @@ io.on('connection', socket => {
       room.posCounts[posKey(room.state)] = 1;
       room.over = false; room.result = null; room.lastMove = null; room.rematch = {};
       room.lastAutoMove = null;
+      room.timeouts = { w: 0, b: 0 };   // rematch par ginti zero
       startTurnTimer(room);         // naye game me safed ka 60 second
       for (const c of ['w', 'b']) {
         const p = room.players[c];

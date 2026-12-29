@@ -96,7 +96,18 @@
   .cardAI{background:linear-gradient(120deg,#16233d,#23406e 55%,#101a2e)}
   .cardOffline{background:linear-gradient(120deg,#123524,#1d5c3a 55%,#0d281a)}
   #lobby .footNote{text-align:center;color:#8a795c;font-size:12px;margin-top:18px;line-height:1.6}
-  #backLobby{flex:0 0 auto}
+  /* ===== GAME TOP BAR (mockup: back teer left, MIC/SOUND right) ===== */
+  .gameTop{display:flex;align-items:center;gap:10px;max-width:1100px;margin:0 auto;padding:12px 12px 2px}
+  #backBtn{flex:0 0 46px;width:46px;height:46px;padding:0;font-size:24px;border-radius:13px;background:#171008;border:1px solid #4a3820;color:#f5ead9}
+  .gameTop .gtTitle{flex:1;min-width:0;text-align:left}
+  .gameTop .gtTitle h1{font-size:24px;letter-spacing:1px}
+  .gameTop .gtTitle p{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topBtn{flex:0 0 auto;padding:7px 10px;border-radius:12px;font-size:12px;font-weight:900;letter-spacing:.5px;line-height:1.25;background:#171008;border:1.5px solid #4a3820;color:#cbb894}
+  .topBtn .st{display:block;font-size:11px;color:#ff8a7a}
+  .topBtn.on{border-color:#2e9e4f;color:#f5ead9;background:#12240f}
+  .topBtn.on .st{color:#3ddc68}
+  .timeoutChip{flex:0 0 auto;font-weight:900;font-size:13px;color:#ffb3a3;background:#2a100c;border:1px solid #7a2d22;border-radius:9px;padding:3px 8px}
+  @media(max-width:560px){.gameTop .gtTitle h1{font-size:19px}.topBtn{padding:6px 7px;font-size:11px}}
   .modeHead{display:flex;align-items:center;gap:10px;margin-bottom:14px}
   .modeHead h3{margin:0;font-size:17px}
   @media(max-width:560px){.modeCard{padding:17px 15px;gap:13px}.modeCard .icon{font-size:44px}.modeCard h2{font-size:19px}.panel{width:min(96vw,340px)}.boardBox{width:min(96vw,560px)}}
@@ -164,24 +175,25 @@
 </main>
 
 <div id="gameWrap" class="hidden">
-<header>
-  <h1>♞ RTF CHESS</h1>
-  <p id="gameSub">Khelo aur jeeto</p>
+<header class="gameTop">
+  <button id="backBtn" aria-label="Pichle page par jao">⬅</button>
+  <div class="gtTitle"><h1>♞ RTF CHESS</h1><p id="gameSub">Khelo aur jeeto</p></div>
+  <button id="micBtn" class="topBtn" style="display:none" aria-pressed="false">🎤 MIC<span class="st">OFF</span></button>
+  <button id="soundBtn" class="topBtn on" aria-pressed="true">🔊 SOUND<span class="st">ON</span></button>
 </header>
 <div class="wrap">
   <div class="boardBox">
-    <div class="playerBar"><span id="topName">⚫ Kaala</span><span class="cap" id="topCap"></span><span class="score" id="topScore"></span><span class="clockChip hidden" id="topClock">1:00</span></div>
+    <div class="playerBar"><span id="topName">⚫ Kaala</span><span class="cap" id="topCap"></span><span class="score" id="topScore"></span><span class="timeoutChip hidden" id="topTimeouts" title="Timeout ginti">⏱ 0/4</span><span class="clockChip hidden" id="topClock">1:00</span></div>
     <div id="turnTimer" class="hidden" role="timer" aria-label="Chaal ka timer">
       <div class="ttTop"><span class="ttLabel" id="ttLabel">⏱ Chaal ka time</span><span class="ttTime" id="ttTime">1:00</span></div>
       <div class="ttBar"><i id="ttFill"></i></div>
     </div>
     <div id="board"></div>
-    <div class="playerBar"><span id="botName">⚪ Safed</span><span class="cap" id="botCap"></span><span class="score" id="botScore"></span><span class="clockChip hidden" id="botClock">1:00</span></div>
+    <div class="playerBar"><span id="botName">⚪ Safed</span><span class="cap" id="botCap"></span><span class="score" id="botScore"></span><span class="timeoutChip hidden" id="botTimeouts" title="Timeout ginti">⏱ 0/4</span><span class="clockChip hidden" id="botClock">1:00</span></div>
   </div>
   <div class="panel">
     <div id="status">Safed ki chaal hai</div>
     <div class="modeHead">
-      <button id="backLobby">⬅️ Lobby</button>
       <h3 id="modeTitle">🤖 Vs AI</h3>
     </div>
     <div id="aiOpts" style="display:none">
@@ -210,13 +222,12 @@
       </div>
       <div id="onlineStatus" style="font-size:13px;color:#cbb894;margin-bottom:10px;min-height:18px"></div>
       <div class="row">
-        <button id="micBtn">🎤 Mic On Karo</button>
         <button id="resignBtn">🏳️ Haar Maan Lo</button>
         <button id="rematchBtn" style="display:none">🔁 Phir Khelo</button>
       </div>
       <div id="micStatus" style="font-size:13px;color:#f2c14e;margin:8px 0;min-height:18px">🎤 Mic band hai. Match milne par awaaz connect hogi.</div>
       <div class="row"><button id="audioUnlockBtn" style="display:none">🔊 Dost Ki Awaaz Chalu Karo</button></div>
-      <div class="note">⏱ <b>Har chaal ke liye 60 second</b> milenge. Time khatm ho jaye to tumhari taraf se medium bot apne aap chaal chal dega, phir dost ka timer shuru hoga.<br>🔊 Dost ki awaaz bina mic on kiye sunai degi. Bolne ke liye hi 🎤 Mic On karna padega, browser permission mangega to Allow karna. App me mic permission band ho to phone Settings &gt; Apps &gt; RTF Chess Online &gt; Permissions &gt; Microphone Allow karo. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
+      <div class="note">⏱ <b>Har chaal ke liye 60 second</b> milenge. Time khatm ho jaye to tumhari taraf se medium bot apne aap chaal chal dega, phir dost ka timer shuru hoga. <b>Ek match me kul 4 baar time par chaal na chali to haar jaoge</b> — ginti naam ke paas ⏱ 0/4 me dikhegi.<br>🎤 <b>Game shuru hote hi mic khud ON ho jayega</b>, permission mange to Allow karna. Band karna ho to upar MIC dabao, phir tumhare on kiye bina on nahi hoga. Mic band ho tab bhi dost ki awaaz sunai degi. App me mic permission band ho to phone Settings &gt; Apps &gt; RTF Chess Online &gt; Permissions &gt; Microphone Allow karo. Awaaz seedha dost ke phone tak jati hai, server par save nahi hoti.</div>
       <audio id="remoteAudio" autoplay playsinline></audio>
     </div>
     <div id="friendOpts" style="display:none">
@@ -225,7 +236,6 @@
     </div>
     <div class="row">
       <button id="newGame" class="big">🔄 Naya Game</button>
-      <button id="soundBtn" class="on" style="flex:0 0 38%" aria-pressed="true">🔊 Awaaz On</button>
     </div>
     <div class="row">
       <button id="undo">↩️ Undo</button>
@@ -610,6 +620,7 @@ let state,mode='ai',diff='hard',humanColor='w',flipped=false;
 let socket=null,myColor='w',roomCode=null,opponentName='',onlineStarted=false;
 let onlineSoundCode=null,onlineSoundHistoryLen=null;
 let onlineTimer=null; /* server se aaya 60s timer {perMoveMs,turn,active,localDeadline} */
+let onlineTimeouts={w:0,b:0},onlineTimeoutLimit=4;
 const myToken=(()=>{try{let t=localStorage.getItem('rtfChessToken');if(!t){t=Math.random().toString(36).slice(2)+Date.now().toString(36);localStorage.setItem('rtfChessToken',t);}return t;}catch(e){return 'tok'+Math.random().toString(36).slice(2);}})();
 let selected=-1,legalCache=[],history=[],historyUCI=[],posCounts={},gameOver=false,thinking=false,lastMove=null,hintMove=null;
 const $=id=>document.getElementById(id);
@@ -726,6 +737,14 @@ function updateTimerUI(){
   strip.classList.toggle('hidden',!show);
   topC.classList.toggle('hidden',!show);
   botC.classList.toggle('hidden',!show);
+  const showCounts=mode==='online'&&onlineStarted;
+  $('topTimeouts').classList.toggle('hidden',!showCounts);
+  $('botTimeouts').classList.toggle('hidden',!showCounts);
+  if(showCounts){
+    const tc=flipped?'w':'b',bc=flipped?'b':'w';
+    $('topTimeouts').textContent='⏱ '+(onlineTimeouts[tc]||0)+'/'+onlineTimeoutLimit;
+    $('botTimeouts').textContent='⏱ '+(onlineTimeouts[bc]||0)+'/'+onlineTimeoutLimit;
+  }
   if(!show)return;
   const remain=Math.max(0,onlineTimer.localDeadline-Date.now());
   const low=remain<=10000;
@@ -884,7 +903,7 @@ function soundKindForMove(san,st){
 }
 function updateSoundBtn(){
   const b=$('soundBtn');if(!b)return;
-  b.textContent=soundOn?'🔊 Awaaz On':'🔇 Awaaz Band';
+  b.innerHTML=(soundOn?'🔊 SOUND':'🔇 SOUND')+'<span class="st">'+(soundOn?'ON':'OFF')+'</span>';
   b.classList.toggle('on',soundOn);
   b.setAttribute('aria-pressed',soundOn?'true':'false');
 }
@@ -938,9 +957,13 @@ function ensureName(){
   }
   return n||'Player';
 }
+let navInGame=false;
 function enterMode(m){
   ensureName();
   mode=m;
+  /* Phone/browser back pehle pichle page (lobby) par le jaye, app band na ho */
+  if(!navInGame){try{history.pushState({screen:'game',mode:m},'');}catch(e){}navInGame=true;}
+  $('micBtn').style.display=m==='online'?'':'none';
   $('lobby').classList.add('hidden');
   $('gameWrap').classList.remove('hidden');
   $('aiOpts').style.display=m==='ai'?'':'none';
@@ -963,6 +986,7 @@ function enterMode(m){
   }
 }
 function backToLobby(){
+  navInGame=false;
   leaveOnline();
   $('gameWrap').classList.add('hidden');
   $('lobby').classList.remove('hidden');
@@ -971,7 +995,8 @@ function backToLobby(){
 $('cardOnline').onclick=()=>enterMode('online');
 $('cardAI').onclick=()=>enterMode('ai');
 $('cardOffline').onclick=()=>enterMode('friend');
-$('backLobby').onclick=backToLobby;
+$('backBtn').onclick=()=>{if(navInGame){try{history.back();return;}catch(e){}}backToLobby();};
+window.addEventListener('popstate',()=>{if(!$('gameWrap').classList.contains('hidden'))backToLobby();});
 document.querySelectorAll('#diffRow button').forEach(b=>b.onclick=()=>{
   diff=b.dataset.d;
   document.querySelectorAll('#diffRow button').forEach(x=>x.classList.toggle('on',x===b));
@@ -1037,9 +1062,10 @@ function connectOnline(){
     localStorage.setItem('rtfChessRoom',d.code);
     flipped=(myColor==='b');
     $('rematchBtn').style.display='none';
-    setOnlineStatus('✅ Match mil gaya! Dost: '+opponentName+' | Tum '+(myColor==='w'?'⚪ Safed':'⚫ Kaala')+' ho. Dost ki awaaz bina mic on kiye sunai degi, bolne ke liye Mic On karo.');
+    setOnlineStatus('✅ Match mil gaya! Dost: '+opponentName+' | Tum '+(myColor==='w'?'⚪ Safed':'⚫ Kaala')+' ho. Mic khud ON ho raha hai, permission mange to Allow karo. Band karna ho to upar MIC dabao.');
     applyServerState(d.state);
-    startRtc(); /* mic off ho tab bhi sendrecv peer (track null): sunna auto, bolna mic se */
+    startRtc(); /* sendrecv peer: sunna auto */
+    autoMicOn(); /* game shuru = mic hamesha ON, user khud off kare tabhi band */
   });
   socket.on('gameState',applyServerState);
   socket.on('moveRejected',d=>{setOnlineStatus('❌ '+d.msg);render();});
@@ -1069,12 +1095,14 @@ function applyServerState(s){
     const kind=(s.result&&s.result.includes('checkmate'))?'checkmate':soundKindForMove(soundSan,state);
     playMoveSound(kind,soundSan.includes('x'));
   }
+  if(s.timeouts)onlineTimeouts={w:s.timeouts.w||0,b:s.timeouts.b||0};
+  if(s.timeoutLimit)onlineTimeoutLimit=s.timeoutLimit;
   if(s.timer){
     onlineTimer={perMoveMs:s.timer.perMoveMs||60000,turn:s.timer.turn,active:!!s.timer.active&&!s.over,
       localDeadline:Date.now()+(s.timer.remainingMs||0)};
   }else onlineTimer=null;
   if(soundSan&&s.autoMove&&s.autoMove.ply===newHistory.length){
-    setOnlineStatus('⏱ Time khatm! '+(s.autoMove.color===myColor?'Tumhari':'Dost ki')+' taraf se medium bot ne chaal chali: '+s.autoMove.san);
+    setOnlineStatus('⏱ Time khatm! '+(s.autoMove.color===myColor?'Tumhari':'Dost ki')+' taraf se medium bot ne chaal chali: '+s.autoMove.san+' (timeout '+(onlineTimeouts[s.autoMove.color]||0)+'/'+onlineTimeoutLimit+')');
   }
   lastMove=s.lastMove;selected=-1;hintMove=null;
   if(s.names){const oc=myColor==='w'?'b':'w';if(s.names[oc])opponentName=s.names[oc];}
@@ -1084,13 +1112,14 @@ function applyServerState(s){
     $('rematchBtn').style.display='';
     const iWon=(s.result.startsWith('white-wins')&&myColor==='w')||(s.result.startsWith('black-wins')&&myColor==='b');
     const draw=s.result.startsWith('draw');
-    updateStatus(draw?'🤝 Draw ho gaya!':iWon?'🏆 Tum jeet gaye! 🎉':'💀 Dost jeet gaya!',draw?'':iWon?'win':'lose');
+const byTimeouts=s.result.includes('timeouts');
+    updateStatus(draw?'🤝 Draw ho gaya!':byTimeouts?(iWon?'🏆 Dost 4 baar time par chaal nahi chala, tum jeet gaye! 🎉':'💀 Tum 4 baar time par chaal nahi chale, dost jeet gaya!'):iWon?'🏆 Tum jeet gaye! 🎉':'💀 Dost jeet gaya!',draw?'':iWon?'win':'lose');
     setOnlineStatus('Game khatm. Phir Khelo dabao to naya game, rang badal jayenge.');
   }
 }
 function leaveOnline(){
   if(socket)socket.emit('cancelWait');
-  onlineStarted=false;roomCode=null;onlineTimer=null;updateTimerUI();localStorage.removeItem('rtfChessRoom');
+  onlineStarted=false;roomCode=null;onlineTimer=null;onlineTimeouts={w:0,b:0};updateTimerUI();localStorage.removeItem('rtfChessRoom');
   closeVoice();
 }
 $('findMatch').onclick=()=>{setOnlineStatus('🔍 Match dhundh raha hun…');if(!connectOnline())return;leaveOnlineSoft();socket.emit('findMatch',{name:myName(),token:myToken});};
@@ -1127,7 +1156,7 @@ $('rematchBtn').onclick=()=>{if(socket)socket.emit('rematch');setOnlineStatus('�
    - ICE disconnected par 8 second me khud restart try hota hai,
      failed par double-retry nahi hota. */
 const rtcSession='s'+Math.random().toString(36).slice(2,10)+Date.now().toString(36);
-let pc=null,micStream=null,micOn=false,makingOffer=false,pendingIce=[],rtcRoom=null;
+let pc=null,micStream=null,micOn=false,micUserOff=false,makingOffer=false,pendingIce=[],rtcRoom=null;
 let iceCache=null,iceCacheAt=0,rtcRetries=0,remoteTrackLive=false;
 let peerSession=null,pendingOffer=null,pcPromise=null,pcGen=0,voiceGen=0;
 let retryTimer=null,disconnectTimer=null,micBusy=false,remoteTrackId=null;
@@ -1359,9 +1388,17 @@ async function handleRtcRestart(d){
   if(d&&d.sid&&peerSession&&d.sid!==peerSession)return;
   if(myColor==='w')await restartRtc();
 }
+/* Game shuru hote hi mic ON. User khud off kar de to usi game/rematch
+   me dobara khud on nahi hoga. Permission mange to Allow par on. */
+function autoMicOn(){
+  if(micOn||micUserOff||micBusy)return;
+  setMicStatus('🎤 Mic khud ON ho raha hai… permission mange to Allow karo.');
+  const b=$('micBtn');if(b&&b.onclick)b.onclick();
+}
 $('micBtn').onclick=async()=>{
   if(micBusy)return;
   if(micOn){micOff();return;}
+  micUserOff=false;
   if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){
     setMicStatus('❌ Is app/browser me mic nahi khul raha. HTTPS link ya app ka naya version use karo.');
     return;
@@ -1396,9 +1433,9 @@ $('micBtn').onclick=async()=>{
   }
   const track=micStream.getAudioTracks()[0];
   if(track){track.enabled=true;
-    track.onended=()=>{if(micOn){micOn=false;const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
+    track.onended=()=>{if(micOn){micOn=false;const b=$('micBtn');if(b){b.innerHTML='🎤 MIC<span class="st">OFF</span>';b.classList.remove('on');b.setAttribute('aria-pressed','false');}
       setMicStatus('⚠️ Mic band ho gaya. Phir Mic On dabao.');}};}
-  micOn=true;$('micBtn').textContent='🔇 Mic Band Karo';$('micBtn').classList.add('on');
+  micOn=true;$('micBtn').innerHTML='🎤 MIC<span class="st">ON</span>';$('micBtn').classList.add('on');$('micBtn').setAttribute('aria-pressed','true');
   if(onlineStarted){
     try{
       await ensurePc();
@@ -1416,29 +1453,30 @@ $('micBtn').onclick=async()=>{
 };
 async function micOff(){
   /* sirf bolna band, sunna chalta rahega: peer band NAHI karte, renegotiate bhi nahi */
-  micOn=false;
+  micOn=false;micUserOff=true; /* user ne khud band kiya, auto-on dobara nahi */
   const tr=audioTransceiver();
   if(tr){try{await tr.sender.replaceTrack(null);}catch(e){}}
   if(micStream)micStream.getTracks().forEach(t=>t.stop());
   micStream=null;
-  const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
+  const b=$('micBtn');if(b){b.innerHTML='🎤 MIC<span class="st">OFF</span>';b.classList.remove('on');b.setAttribute('aria-pressed','false');}
   if(onlineStarted)emitRtc('rtc-bye',{});
   setMicStatus('🔇 Mic band. Dost ki awaaz phir bhi sunai degi.');
 }
 function closeVoice(){
   voiceGen++;
   if(micStream)micStream.getTracks().forEach(t=>t.stop());
-  micStream=null;micOn=false;rtcRoom=null;rtcRetries=0;
+  micStream=null;micOn=false;micUserOff=false;rtcRoom=null;rtcRetries=0;
   peerSession=null;pendingOffer=null;
   resetPc();
   showUnlock(false);
-  const b=$('micBtn');if(b){b.textContent='🎤 Mic On Karo';b.classList.remove('on');}
+  const b=$('micBtn');if(b){b.innerHTML='🎤 MIC<span class="st">OFF</span>';b.classList.remove('on');b.setAttribute('aria-pressed','false');}
   setMicStatus('🎤 Mic band hai. Match milne par awaaz connect hogi.');
 }
 /* autoplay roka gaya ho to pehle tap par dost ki awaaz chalu kar do */
 document.addEventListener('pointerdown',()=>{const a=$('remoteAudio');if(a&&a.srcObject&&a.paused)tryPlayRemote();},{passive:true});
 
 /* ===== START: splash -> lobby, offline cache ===== */
+try{history.replaceState({screen:'lobby'},'');}catch(e){}
 refreshNameUI();
 newGame(); /* board taiyaar rakho, lobby ke peeche */
 setTimeout(()=>$('splash').classList.add('gone'),1750);
