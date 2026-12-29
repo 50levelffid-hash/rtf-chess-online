@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>RTF Chess — Online 1v1, AI, Offline Dost</title>
+<title>RTF Games — Chess + Pool</title>
 <meta name="theme-color" content="#120e0a">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
@@ -127,6 +127,25 @@
   .clockChip{flex:0 0 auto;font-variant-numeric:tabular-nums;font-weight:900;font-size:17px;letter-spacing:.5px;color:#cbb894;background:#171008;border:1px solid #4a3820;border-radius:9px;padding:3px 10px;min-width:66px;text-align:center}
   .clockChip.active{color:#241806;background:linear-gradient(180deg,#ffd970,#e8a91c);border-color:#ffd970;box-shadow:0 4px 14px rgba(242,193,78,.35)}
   .clockChip.low{color:#fff;background:linear-gradient(180deg,#e05244,#b03024);border-color:#ff8a7a}
+
+  /* ===== GAME CHUNAV + POOL ===== */
+  .gamePick{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px}
+  .gamePick button{padding:18px 10px;border-radius:18px;font-size:20px;font-weight:900;background:#241a10;border:2px solid #4a3820;color:#cbb894}
+  .gamePick button.on{background:linear-gradient(180deg,#ffd970,#e8a91c);color:#241806;border-color:#ffd970}
+  .gamePick small{display:block;font-size:12px;font-weight:700;margin-top:3px}
+  .cardPool{background:linear-gradient(120deg,#0d3b2e,#147a55 55%,#082a20)}
+  #poolWrap{max-width:980px;margin:0 auto;padding-bottom:24px}
+  #poolCanvasWrap{padding:6px 10px}
+  #poolCanvas{width:100%;height:auto;display:block;border-radius:14px;box-shadow:0 18px 50px rgba(0,0,0,.6);touch-action:none;background:#0b5a38}
+  .poolBar{display:flex;justify-content:space-between;gap:8px;padding:8px 12px;font-weight:800;font-size:15px;flex-wrap:wrap}
+  .poolBar .turn{color:#ffd970}
+  #poolStatus{margin:4px 12px 10px;background:#120e0a;border:1px solid #3a2a18;border-radius:10px;padding:11px;text-align:center;font-weight:700;min-height:46px;display:flex;align-items:center;justify-content:center}
+  .poolControls{padding:0 12px;display:grid;gap:10px}
+  .poolControls .row{margin:0}
+  #poolPower{flex:1;accent-color:#f2c14e;height:34px}
+  .poolPanel{background:#1d1610;border:1px solid #3a2a18;border-radius:14px;padding:14px;margin:0 12px 12px}
+  .poolPanel h3{margin:0 0 8px;color:#f2c14e;font-size:15px}
+  .poolCode{flex:1.4;padding:11px;border-radius:10px;border:1px solid #4a3820;background:#120e0a;color:#f5ead9;font-size:14px;min-width:0}
 </style>
 </head>
 <body>
@@ -142,7 +161,7 @@
 <main id="lobby">
   <div class="logo"><div class="knight">♞</div></div>
   <h1>RTF CHESS</h1>
-  <p class="tag">Tagda chess — online dost se mic par baat karte hue, AI se, ya ek hi mobile par dost ke saath</p>
+  <p class="tag">Do game ek hi app me — Chess ya Pool chuno, online dost se mic par baat karte hue khelo</p>
   <div class="nameBox">
     <div class="hello" id="helloName">👋 Apna naam likho</div>
     <div class="sub" id="nameSub">Naam ek hi baar likhna hai — phone me save ho jayega, baar-baar nahi mangega.</div>
@@ -152,7 +171,11 @@
     </div>
     <button id="changeNameBtn" class="hidden">✏️ Naam badlo</button>
   </div>
-  <div class="modeCards">
+  <div class="gamePick">
+    <button id="pickChess" class="on">♞ CHESS<small>Online • AI • Offline Dost</small></button>
+    <button id="pickPool">🎱 POOL<small>Online • AI • Dost Room</small></button>
+  </div>
+  <div class="modeCards" id="chessCards">
     <button class="modeCard cardOnline" id="cardOnline">
       <span class="badge">MIC ON 🎤</span>
       <span class="icon">🌐</span>
@@ -168,6 +191,25 @@
       <span class="badge">BINA INTERNET</span>
       <span class="icon">👥</span>
       <span><h2>Offline Dost ke Saath</h2><p>Ek hi mobile par do dost, baari-baari chaal. Internet ki zaroorat nahi.</p></span>
+      <span class="go">›</span>
+    </button>
+  </div>
+  <div class="modeCards hidden" id="poolCards">
+    <button class="modeCard cardPool" id="cardPoolOnline">
+      <span class="badge">MIC ON 🎤</span>
+      <span class="icon">🎱</span>
+      <span><h2>Pool Online vs Online</h2><p>Koi bhi player dhundho, 8-ball khelo, mic par baat bhi hogi.</p></span>
+      <span class="go">›</span>
+    </button>
+    <button class="modeCard cardAI" id="cardPoolAI">
+      <span class="icon">🤖</span>
+      <span><h2>Pool Vs AI</h2><p>Easy, Normal ya Hard AI ke saath 8-ball khelo.</p></span>
+      <span class="go">›</span>
+    </button>
+    <button class="modeCard cardOffline" id="cardPoolFriend">
+      <span class="badge">ROOM CODE</span>
+      <span class="icon">👥</span>
+      <span><h2>Pool Dost ke Saath</h2><p>Room banao, code dost ko bhejo, mic par baat karte hue khelo.</p></span>
       <span class="go">›</span>
     </button>
   </div>
@@ -251,7 +293,52 @@
   </div>
 </div>
 </div>
-<footer>RTF GAMING • RTF Chess</footer>
+<div id="poolWrap" class="hidden">
+<header class="gameTop">
+  <button id="poolBackBtn" aria-label="Pichle page par jao">⬅</button>
+  <div class="gtTitle"><h1>🎱 RTF POOL</h1><p id="poolSub">8-Ball khelo aur jeeto</p></div>
+  <button id="poolMicBtn" class="topBtn" style="display:none" aria-pressed="false">🎤 MIC<span class="st">OFF</span></button>
+  <button id="poolSoundBtn" class="topBtn on" aria-pressed="true">🔊 SOUND<span class="st">ON</span></button>
+</header>
+<div class="poolBar"><span id="poolP0">Player 1</span><span id="poolGroups">Open table</span><span id="poolP1">Player 2</span></div>
+<div id="poolCanvasWrap"><canvas id="poolCanvas" width="800" height="450"></canvas></div>
+<div id="poolStatus">Shot karo!</div>
+<div class="poolControls">
+  <div class="row">
+    <button id="poolAimL" style="flex:0 0 54px">◀</button>
+    <input id="poolPower" type="range" min="5" max="100" value="55" aria-label="Shot ki taakat">
+    <button id="poolAimR" style="flex:0 0 54px">▶</button>
+  </div>
+  <div class="row"><button id="poolShootBtn" class="big">🎱 SHOT KARO</button></div>
+  <div class="note" style="margin:0">Table par ungli ghuma kar nishana lagao, neeche wali patti se taakat chuno, phir SHOT dabao. Foul ho to dusre ko ball-in-hand milega — table par tap karke cue ball rakho. Phone ghuma kar (landscape) khelo to table bada dikhega.</div>
+</div>
+<div class="poolPanel" id="poolAiPanel" style="display:none">
+  <h3>🤖 AI KITNA TAGDA?</h3>
+  <div class="row" id="poolDiffRow">
+    <button data-d="easy">😊 Easy</button>
+    <button data-d="normal" class="on">😐 Normal</button>
+    <button data-d="hard">😤 Hard</button>
+  </div>
+  <div class="row"><button id="poolNewAi" class="big">🔄 Naya Game</button></div>
+</div>
+<div class="poolPanel" id="poolOnlinePanel" style="display:none">
+  <h3>🌐 POOL ONLINE / DOST ROOM</h3>
+  <div class="row"><button id="poolFind" class="big">🔍 Match Dhundho (koi bhi player)</button></div>
+  <div class="row"><button id="poolCreate">🏠 Room Banao (code dost ko bhejo)</button></div>
+  <div class="row">
+    <input id="poolJoinCode" class="poolCode" inputmode="numeric" maxlength="6" placeholder="Dost ka 6-digit code">
+    <button id="poolJoin">🚪 Join Karo</button>
+  </div>
+  <div id="poolOnlineStatus" style="font-size:13px;color:#cbb894;margin-bottom:10px;min-height:18px"></div>
+  <div class="row">
+    <button id="poolResign">🏳️ Haar Maan Lo</button>
+    <button id="poolRematch" style="display:none">🔁 Phir Khelo</button>
+  </div>
+  <div id="poolMicStatus" style="font-size:13px;color:#f2c14e;margin:8px 0;min-height:18px">🎤 Mic band hai. Match milne par mic khud ON hoga, permission mange to Allow karo.</div>
+  <div class="row"><button id="poolAudioUnlock" style="display:none">🔊 Dost Ki Awaaz Chalu Karo</button></div>
+</div>
+</div>
+<footer>RTF GAMING • RTF Chess + Pool</footer>
 <div id="promo"><div class="box"><b>Pawn kis me badle?</b><div class="opts" id="promoOpts"></div></div></div>
 
 <script>
@@ -996,14 +1083,15 @@ $('cardOnline').onclick=()=>enterMode('online');
 $('cardAI').onclick=()=>enterMode('ai');
 $('cardOffline').onclick=()=>enterMode('friend');
 $('backBtn').onclick=()=>{if(navInGame){try{history.back();return;}catch(e){}}backToLobby();};
-window.addEventListener('popstate',()=>{if(!$('gameWrap').classList.contains('hidden'))backToLobby();});
+window.addEventListener('popstate',()=>{if(!$('gameWrap').classList.contains('hidden'))backToLobby();else if(window.__poolBackToLobby&&!$('poolWrap').classList.contains('hidden'))window.__poolBackToLobby();});
 /* APK ka side-back / back button yahi bulata hai: game screen par ho to
    lobby dikhao aur true bolo (app band nahi hoga); lobby par ho to false,
    tab app band ho sakta hai. WebView ki history pushState ko kabhi-kabhi
    nahi dekhti, isliye ye seedha raasta rakha hai. */
 window.__rtfHandleBack=function(){
-  if($('gameWrap').classList.contains('hidden'))return false;
-  backToLobby();
+  if($('gameWrap').classList.contains('hidden')&&$('poolWrap').classList.contains('hidden'))return false;
+  if(!$('poolWrap').classList.contains('hidden')&&window.__poolBackToLobby)window.__poolBackToLobby();
+  else backToLobby();
   try{history.replaceState({screen:'lobby'},'',location.pathname+location.search);}catch(e){}
   return true;
 };
@@ -1497,5 +1585,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
   navigator.serviceWorker.register('sw.js').catch(()=>{});
 }
 </script>
+<script src="pool.js"></script>
+<script src="pool-ui.js"></script>
 </body>
 </html>

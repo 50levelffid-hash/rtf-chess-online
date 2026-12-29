@@ -2,8 +2,8 @@
 /* RTF Chess offline cache: page ek baar khul jaye to save ho jata hai.
    Internet/server band ho tab bhi Vs AI + Offline Dost chalega.
    Online mode ko internet chahiye hi chahiye. */
-const CACHE = 'rtf-chess-v7';
-const ASSETS = ['./', './index.html', './manifest.webmanifest'];
+const CACHE = 'rtf-chess-v8';
+const ASSETS = ['./', './index.html', './manifest.webmanifest', './pool.js', './pool-ui.js'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));

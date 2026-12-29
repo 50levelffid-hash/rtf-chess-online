@@ -4,13 +4,14 @@ const http = require('http');
 const crypto = require('crypto');
 const { Server } = require('socket.io');
 const C = require('./public/chess.js');
+const Pool = require('./public/pool.js');
 
 const app = express();
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 7, moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
+  status: 'ok', app: 'rtf-chess-online', version: 8, games: ['chess','pool'], moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
@@ -215,6 +216,47 @@ function checkEnd(room) {
 }
 function leaveQueue(socket) { if (waiting && waiting.socket.id === socket.id) waiting = null; }
 
+
+/* ================= POOL (dusra section) =================
+   Chess rooms se alag pool rooms. Server hi shot simulate karke
+   result bhejta hai, dono phone wahi animation chalate hain. */
+const poolRooms = new Map();
+let poolWaiting = null;
+function poolPayload(room) {
+  return {
+    code: room.code, state: room.state, over: room.state.over,
+    names: room.players.map(p => p && p.name),
+    connected: room.players.map(p => !!(p && p.connected))
+  };
+}
+function makePoolRoom() {
+  let code;
+  do { code = String(Math.floor(100000 + Math.random() * 900000)); }
+  while (poolRooms.has(code) || rooms.has(code));
+  const room = { code, state: Pool.newGame(), players: [null, null], started: false, rematch: [false, false] };
+  poolRooms.set(code, room);
+  return room;
+}
+function poolSeatOf(room, socket) {
+  for (let i = 0; i < 2; i++) if (room.players[i] && room.players[i].id === socket.id) return i;
+  return -1;
+}
+function poolJoinSeat(socket, room, seat, name, token) {
+  room.players[seat] = { id: socket.id, name: cleanName(name), token: token || '', connected: true, timer: null };
+  socket.join('pool:' + room.code);
+  socket.data.poolRoom = room.code; socket.data.poolSeat = seat;
+}
+function poolStartIfReady(room) {
+  if (!room.players[0] || !room.players[1] || room.started) return;
+  room.started = true;
+  for (let i = 0; i < 2; i++) {
+    io.to(room.players[i].id).emit('poolMatched', {
+      code: room.code, seat: i, opponent: room.players[1 - i].name, state: poolPayload(room)
+    });
+  }
+}
+function poolLeaveQueue(socket) { if (poolWaiting && poolWaiting.socket.id === socket.id) poolWaiting = null; }
+
 io.on('connection', socket => {
   socket.on('findMatch', ({ name, token } = {}) => {
     leaveQueue(socket);
@@ -317,17 +359,135 @@ io.on('connection', socket => {
     }
   });
 
+
+  /* ---- Pool online / dost room ---- */
+  socket.on('poolFindMatch', ({ name, token } = {}) => {
+    poolLeaveQueue(socket);
+    if (poolWaiting && poolWaiting.socket.connected && poolWaiting.socket.id !== socket.id) {
+      const other = poolWaiting; poolWaiting = null;
+      const room = makePoolRoom();
+      const first = Math.random() < 0.5 ? 0 : 1;
+      poolJoinSeat(other.socket, room, first, other.name, other.token);
+      poolJoinSeat(socket, room, 1 - first, name, token);
+      poolStartIfReady(room);
+    } else {
+      poolWaiting = { socket, name: cleanName(name), token: token || '' };
+      socket.emit('poolWaiting', { msg: 'Pool player ka wait ho raha hai…' });
+    }
+  });
+  socket.on('poolCreateRoom', ({ name, token } = {}) => {
+    poolLeaveQueue(socket);
+    const room = makePoolRoom();
+    poolJoinSeat(socket, room, 0, name, token);
+    socket.emit('poolRoomCreated', { code: room.code });
+  });
+  socket.on('poolJoinRoom', ({ code, name, token } = {}) => {
+    poolLeaveQueue(socket);
+    const room = poolRooms.get(String(code || '').trim());
+    if (!room) return socket.emit('poolJoinError', { msg: 'Pool room nahi mila. Code check karo.' });
+    if (room.players[1]) return socket.emit('poolJoinError', { msg: 'Pool room full hai.' });
+    poolJoinSeat(socket, room, 1, name, token);
+    poolStartIfReady(room);
+  });
+  socket.on('poolCancelWait', () => {
+    poolLeaveQueue(socket);
+    const room = poolRooms.get(socket.data.poolRoom || '');
+    if (room && !room.started) { poolRooms.delete(room.code); socket.leave('pool:' + room.code); socket.data.poolRoom = null; }
+  });
+  socket.on('poolRejoin', ({ code, token } = {}) => {
+    const room = poolRooms.get(String(code || ''));
+    if (!room || !token) return;
+    for (let i = 0; i < 2; i++) {
+      const p = room.players[i];
+      if (p && p.token === token) {
+        if (p.timer) clearTimeout(p.timer);
+        p.id = socket.id; p.connected = true;
+        socket.join('pool:' + room.code); socket.data.poolRoom = room.code; socket.data.poolSeat = i;
+        socket.emit('poolMatched', { code: room.code, seat: i, opponent: room.players[1 - i]?.name || '', state: poolPayload(room), rejoined: true });
+        io.to('pool:' + room.code).emit('poolState', poolPayload(room));
+        return;
+      }
+    }
+  });
+  socket.on('poolShoot', ({ angle, power, cuePos } = {}) => {
+    const room = poolRooms.get(socket.data.poolRoom || '');
+    if (!room || !room.started || room.state.over) return;
+    const seat = poolSeatOf(room, socket);
+    if (seat < 0 || room.state.turn !== seat) return socket.emit('poolRejected', { msg: 'Abhi tumhari baari nahi hai.' });
+    const before = Pool.clone(room.state);
+    const res = Pool.shoot(room.state, seat, Number(angle), Number(power), cuePos);
+    if (!res.ok) return socket.emit('poolRejected', { msg: res.msg });
+    room.state = res.state;
+    io.to('pool:' + room.code).emit('poolShot', {
+      by: seat, angle: Number(angle), power: Number(power), cuePos: cuePos || null,
+      before, pocketed: res.pocketed, foul: res.foul, state: poolPayload(room)
+    });
+  });
+  socket.on('poolResign', () => {
+    const room = poolRooms.get(socket.data.poolRoom || '');
+    if (!room || !room.started || room.state.over) return;
+    const seat = poolSeatOf(room, socket);
+    if (seat < 0) return;
+    room.state.over = true; room.state.winner = 1 - seat;
+    room.state.message = 'Haar maan li.';
+    io.to('pool:' + room.code).emit('poolState', poolPayload(room));
+  });
+  socket.on('poolRematch', () => {
+    const room = poolRooms.get(socket.data.poolRoom || '');
+    if (!room || !room.state.over) return;
+    const seat = poolSeatOf(room, socket);
+    if (seat < 0) return;
+    room.rematch[seat] = true;
+    io.to('pool:' + room.code).emit('poolRematchOffer', { by: seat });
+    if (room.rematch[0] && room.rematch[1]) {
+      room.players.reverse();
+      room.state = Pool.newGame(); room.rematch = [false, false];
+      for (let i = 0; i < 2; i++) {
+        const s2 = io.sockets.sockets.get(room.players[i].id);
+        if (s2) s2.data.poolSeat = i;
+        io.to(room.players[i].id).emit('poolMatched', {
+          code: room.code, seat: i, opponent: room.players[1 - i].name,
+          state: poolPayload(room), rematch: true
+        });
+      }
+    }
+  });
+
   // WebRTC mic signaling — sirf usi room ke dusre player ko
   for (const ev of ['rtc-offer', 'rtc-answer', 'rtc-ice', 'rtc-ready', 'rtc-restart', 'rtc-bye']) {
     socket.on(ev, data => {
       const room = rooms.get(socket.data.room || '');
-      if (!room || !seatOf(room, socket)) return;
-      socket.to(room.code).emit(ev, data || {});
+      if (room && seatOf(room, socket)) { socket.to(room.code).emit(ev, data || {}); return; }
+      const proom = poolRooms.get(socket.data.poolRoom || '');
+      if (proom && poolSeatOf(proom, socket) >= 0) socket.to('pool:' + proom.code).emit(ev, data || {});
     });
   }
 
   socket.on('disconnect', () => {
     leaveQueue(socket);
+    poolLeaveQueue(socket);
+    const proom = poolRooms.get(socket.data.poolRoom || '');
+    if (proom) {
+      const pseat = poolSeatOf(proom, socket);
+      if (pseat >= 0) {
+        const pp = proom.players[pseat];
+        pp.connected = false;
+        if (!proom.started) poolRooms.delete(proom.code);
+        else {
+          io.to('pool:' + proom.code).emit('poolOpponentLeft', { msg: 'Dost ka connection gaya, 60 second wait karo…' });
+          io.to('pool:' + proom.code).emit('poolState', poolPayload(proom));
+          if (!proom.state.over) {
+            pp.timer = setTimeout(() => {
+              if (!pp.connected && !proom.state.over) {
+                proom.state.over = true; proom.state.winner = 1 - pseat;
+                proom.state.message = 'Dost ka connection gaya.';
+                io.to('pool:' + proom.code).emit('poolState', poolPayload(proom));
+              }
+            }, GRACE_MS);
+          }
+        }
+      }
+    }
     const room = rooms.get(socket.data.room || '');
     if (!room) return;
     const color = seatOf(room, socket);
