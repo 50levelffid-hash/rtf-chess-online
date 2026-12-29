@@ -3,7 +3,7 @@
     "express": "^4.19.2",
     "socket.io": "^4.7.5"
   },
-  "description": "RTF Chess \u2014 splash lobby, online 1v1 mic, Vs AI, offline dost ek hi mobile",
+  "description": "RTF Chess + Pool \u2014 online 1v1 mic, Vs AI, dost room",
   "devDependencies": {
     "socket.io-client": "^4.7.5"
   },
@@ -14,7 +14,7 @@
   "name": "rtf-chess-online",
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js && node voice-test.js && node timer-test.js && node timeout-limit-test.js && node back-test.js"
+    "test": "node test.js && node voice-test.js && node timer-test.js && node timeout-limit-test.js && node back-test.js && node pool-test.js"
   },
-  "version": "2.0.0"
+  "version": "3.0.0"
 }
