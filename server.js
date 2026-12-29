@@ -10,7 +10,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 6, moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
+  status: 'ok', app: 'rtf-chess-online', version: 7, moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay

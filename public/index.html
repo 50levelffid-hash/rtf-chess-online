@@ -962,7 +962,7 @@ function enterMode(m){
   ensureName();
   mode=m;
   /* Phone/browser back pehle pichle page (lobby) par le jaye, app band na ho */
-  if(!navInGame){try{history.pushState({screen:'game',mode:m},'');}catch(e){}navInGame=true;}
+  if(!navInGame){try{history.pushState({screen:'game',mode:m},'', '#game');}catch(e){}navInGame=true;}
   $('micBtn').style.display=m==='online'?'':'none';
   $('lobby').classList.add('hidden');
   $('gameWrap').classList.remove('hidden');
@@ -997,6 +997,16 @@ $('cardAI').onclick=()=>enterMode('ai');
 $('cardOffline').onclick=()=>enterMode('friend');
 $('backBtn').onclick=()=>{if(navInGame){try{history.back();return;}catch(e){}}backToLobby();};
 window.addEventListener('popstate',()=>{if(!$('gameWrap').classList.contains('hidden'))backToLobby();});
+/* APK ka side-back / back button yahi bulata hai: game screen par ho to
+   lobby dikhao aur true bolo (app band nahi hoga); lobby par ho to false,
+   tab app band ho sakta hai. WebView ki history pushState ko kabhi-kabhi
+   nahi dekhti, isliye ye seedha raasta rakha hai. */
+window.__rtfHandleBack=function(){
+  if($('gameWrap').classList.contains('hidden'))return false;
+  backToLobby();
+  try{history.replaceState({screen:'lobby'},'',location.pathname+location.search);}catch(e){}
+  return true;
+};
 document.querySelectorAll('#diffRow button').forEach(b=>b.onclick=()=>{
   diff=b.dataset.d;
   document.querySelectorAll('#diffRow button').forEach(x=>x.classList.toggle('on',x===b));
@@ -1476,7 +1486,7 @@ function closeVoice(){
 document.addEventListener('pointerdown',()=>{const a=$('remoteAudio');if(a&&a.srcObject&&a.paused)tryPlayRemote();},{passive:true});
 
 /* ===== START: splash -> lobby, offline cache ===== */
-try{history.replaceState({screen:'lobby'},'');}catch(e){}
+try{history.replaceState({screen:'lobby'},'',location.pathname+location.search);}catch(e){}
 refreshNameUI();
 newGame(); /* board taiyaar rakho, lobby ke peeche */
 setTimeout(()=>$('splash').classList.add('gone'),1750);
