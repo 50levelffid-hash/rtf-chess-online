@@ -14,7 +14,7 @@
   "name": "rtf-chess-online",
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js && node voice-test.js && node timer-test.js && node timeout-limit-test.js"
+    "test": "node test.js && node voice-test.js && node timer-test.js && node timeout-limit-test.js && node back-test.js"
   },
   "version": "2.0.0"
 }
