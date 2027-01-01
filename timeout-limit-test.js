@@ -20,7 +20,7 @@ function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; con
   try {
     await wait(900);
     const health = await (await fetch(URL + '/health')).json();
-    ok(health.version === 8 && health.timeoutLimit === 4, 'health v8, timeoutLimit 4');
+    ok(health.version === 14 && health.timeoutLimit === 4, 'health v14, timeoutLimit 4');
 
     const a = io(URL), b = io(URL);
     await Promise.all([once(a, 'connect'), once(b, 'connect')]);

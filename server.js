@@ -11,7 +11,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-chess-online', version: 8, games: ['chess','pool'], moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
+  status: 'ok', app: 'rtf-pro-league', version: 14, games: ['chess','pool','metro'], moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
@@ -257,6 +257,79 @@ function poolStartIfReady(room) {
 }
 function poolLeaveQueue(socket) { if (poolWaiting && poolWaiting.socket.id === socket.id) poolWaiting = null; }
 
+/* ================= METRO DASH 1v1 (teesra section) =================
+   Dono player apne phone par runner chalate hain. Server countdown
+   sync karta hai, score progress relay karta hai aur result deta hai.
+   Crash = us player ke coin wahi ruk gaye. Race ki had 3 minute —
+   jiske zyada coin, wahi jeeta (coin barabar ho to score). */
+const metroRooms = new Map();
+let metroWaiting = null;
+const METRO_RACE_MS = Math.max(5000, parseInt(process.env.METRO_RACE_MS, 10) || 180000);
+function metroPayload(room) {
+  return {
+    code: room.code, started: room.started, over: room.over, winner: room.winner,
+    names: room.players.map(p => p && p.name),
+    connected: room.players.map(p => !!(p && p.connected)),
+    scores: room.players.map(p => p ? p.score : 0),
+    coins: room.players.map(p => p ? p.coins : 0),
+    distances: room.players.map(p => p ? p.distance : 0)
+  };
+}
+function makeMetroRoom() {
+  let code;
+  do { code = String(Math.floor(100000 + Math.random() * 900000)); }
+  while (metroRooms.has(code) || poolRooms.has(code) || rooms.has(code));
+  const room = {
+    code, players: [null, null], started: false, over: false, winner: null,
+    ready: [false, false], rematch: [false, false], raceTimer: null, seed: 1
+  };
+  metroRooms.set(code, room);
+  return room;
+}
+function metroSeatOf(room, socket) {
+  for (let i = 0; i < 2; i++) if (room.players[i] && room.players[i].id === socket.id) return i;
+  return -1;
+}
+function metroJoinSeat(socket, room, seat, name, token) {
+  room.players[seat] = {
+    id: socket.id, name: cleanName(name), token: token || '', connected: true,
+    timer: null, score: 0, distance: 0, coins: 0, finished: false
+  };
+  socket.join('metro:' + room.code);
+  socket.data.metroRoom = room.code; socket.data.metroSeat = seat;
+}
+function metroStartIfReady(room) {
+  if (!room.players[0] || !room.players[1] || room.started) return;
+  room.started = true;
+  for (let i = 0; i < 2; i++) {
+    io.to(room.players[i].id).emit('metroMatched', {
+      code: room.code, seat: i, opponent: room.players[1 - i].name, state: metroPayload(room)
+    });
+  }
+}
+function metroBeginRace(room) {
+  room.over = false; room.winner = null; room.rematch = [false, false];
+  room.seed = (Math.random() * 4294967296) >>> 0;
+  for (const p of room.players) { p.score = 0; p.distance = 0; p.coins = 0; p.finished = false; }
+  if (room.raceTimer) clearTimeout(room.raceTimer);
+  const startAt = Date.now() + 3500;
+  io.to('metro:' + room.code).emit('metroStart', { startAt, seed: room.seed, raceMs: METRO_RACE_MS, serverNow: Date.now() });
+  room.raceTimer = setTimeout(() => metroFinish(room), 3500 + METRO_RACE_MS);
+  if (room.raceTimer.unref) room.raceTimer.unref();
+}
+function metroFinish(room) {
+  if (room.over || !room.started) return;
+  room.over = true;
+  if (room.raceTimer) { clearTimeout(room.raceTimer); room.raceTimer = null; }
+  const [a, b] = room.players;
+  /* Jeet coins se: jiske zyada coin, wahi jeeta. Coin barabar ho to score, phir distance. */
+  room.winner = a.coins !== b.coins ? (a.coins > b.coins ? 0 : 1)
+    : a.score !== b.score ? (a.score > b.score ? 0 : 1)
+    : a.distance !== b.distance ? (a.distance > b.distance ? 0 : 1) : -1;
+  io.to('metro:' + room.code).emit('metroResult', metroPayload(room));
+}
+function metroLeaveQueue(socket) { if (metroWaiting && metroWaiting.socket.id === socket.id) metroWaiting = null; }
+
 io.on('connection', socket => {
   socket.on('findMatch', ({ name, token } = {}) => {
     leaveQueue(socket);
@@ -453,19 +526,130 @@ io.on('connection', socket => {
     }
   });
 
+  /* ---- Metro Dash online / dost room ---- */
+  socket.on('metroFindMatch', ({ name, token } = {}) => {
+    metroLeaveQueue(socket);
+    if (metroWaiting && metroWaiting.socket.connected && metroWaiting.socket.id !== socket.id) {
+      const other = metroWaiting; metroWaiting = null;
+      const room = makeMetroRoom();
+      const first = Math.random() < 0.5 ? 0 : 1;
+      metroJoinSeat(other.socket, room, first, other.name, other.token);
+      metroJoinSeat(socket, room, 1 - first, name, token);
+      metroStartIfReady(room);
+    } else {
+      metroWaiting = { socket, name: cleanName(name), token: token || '' };
+      socket.emit('metroWaiting', { msg: 'Metro player ka wait ho raha hai…' });
+    }
+  });
+  socket.on('metroCreateRoom', ({ name, token } = {}) => {
+    metroLeaveQueue(socket);
+    const room = makeMetroRoom();
+    metroJoinSeat(socket, room, 0, name, token);
+    socket.emit('metroRoomCreated', { code: room.code });
+  });
+  socket.on('metroJoinRoom', ({ code, name, token } = {}) => {
+    metroLeaveQueue(socket);
+    const room = metroRooms.get(String(code || '').trim());
+    if (!room) return socket.emit('metroJoinError', { msg: 'Metro room nahi mila. Code check karo.' });
+    if (room.players[1]) return socket.emit('metroJoinError', { msg: 'Metro room full hai.' });
+    metroJoinSeat(socket, room, 1, name, token);
+    metroStartIfReady(room);
+  });
+  socket.on('metroCancelWait', () => {
+    metroLeaveQueue(socket);
+    const room = metroRooms.get(socket.data.metroRoom || '');
+    if (room && !room.started) { metroRooms.delete(room.code); socket.leave('metro:' + room.code); socket.data.metroRoom = null; }
+  });
+  socket.on('metroRejoin', ({ code, token } = {}) => {
+    const room = metroRooms.get(String(code || ''));
+    if (!room || !token) return;
+    for (let i = 0; i < 2; i++) {
+      const p = room.players[i];
+      if (p && p.token === token) {
+        if (p.timer) clearTimeout(p.timer);
+        p.id = socket.id; p.connected = true;
+        socket.join('metro:' + room.code); socket.data.metroRoom = room.code; socket.data.metroSeat = i;
+        socket.emit('metroMatched', { code: room.code, seat: i, opponent: room.players[1 - i]?.name || '', state: metroPayload(room), rejoined: true });
+        io.to('metro:' + room.code).emit('metroState', metroPayload(room));
+        return;
+      }
+    }
+  });
+  socket.on('metroReady', () => {
+    const room = metroRooms.get(socket.data.metroRoom || '');
+    if (!room || !room.started || room.over) return;
+    const seat = metroSeatOf(room, socket);
+    if (seat < 0) return;
+    room.ready[seat] = true;
+    if (room.ready[0] && room.ready[1]) { room.ready = [false, false]; metroBeginRace(room); }
+  });
+  socket.on('metroProgress', ({ score, distance, coins, over } = {}) => {
+    const room = metroRooms.get(socket.data.metroRoom || '');
+    if (!room || !room.started || room.over) return;
+    const seat = metroSeatOf(room, socket);
+    if (seat < 0) return;
+    const p = room.players[seat];
+    if (p.finished) return;
+    const num = v => Math.max(0, Math.min(10000000, Math.floor(Number(v) || 0)));
+    p.score = Math.max(p.score, num(score));
+    p.distance = Math.max(p.distance, num(distance));
+    p.coins = Math.max(p.coins, num(coins));
+    if (over) p.finished = true;
+    socket.to('metro:' + room.code).emit('metroOpponent', {
+      score: p.score, distance: p.distance, coins: p.coins, finished: p.finished
+    });
+    if (room.players[0].finished && room.players[1].finished) metroFinish(room);
+  });
+  socket.on('metroRematch', () => {
+    const room = metroRooms.get(socket.data.metroRoom || '');
+    if (!room || !room.over) return;
+    const seat = metroSeatOf(room, socket);
+    if (seat < 0) return;
+    room.rematch[seat] = true;
+    io.to('metro:' + room.code).emit('metroRematchOffer', { by: seat });
+    if (room.rematch[0] && room.rematch[1]) metroBeginRace(room);
+  });
+
   // WebRTC mic signaling — sirf usi room ke dusre player ko
   for (const ev of ['rtc-offer', 'rtc-answer', 'rtc-ice', 'rtc-ready', 'rtc-restart', 'rtc-bye']) {
     socket.on(ev, data => {
       const room = rooms.get(socket.data.room || '');
       if (room && seatOf(room, socket)) { socket.to(room.code).emit(ev, data || {}); return; }
       const proom = poolRooms.get(socket.data.poolRoom || '');
-      if (proom && poolSeatOf(proom, socket) >= 0) socket.to('pool:' + proom.code).emit(ev, data || {});
+      if (proom && poolSeatOf(proom, socket) >= 0) { socket.to('pool:' + proom.code).emit(ev, data || {}); return; }
+      const mroom = metroRooms.get(socket.data.metroRoom || '');
+      if (mroom && metroSeatOf(mroom, socket) >= 0) socket.to('metro:' + mroom.code).emit(ev, data || {});
     });
   }
 
   socket.on('disconnect', () => {
     leaveQueue(socket);
     poolLeaveQueue(socket);
+    metroLeaveQueue(socket);
+    const mroom = metroRooms.get(socket.data.metroRoom || '');
+    if (mroom) {
+      const mseat = metroSeatOf(mroom, socket);
+      if (mseat >= 0) {
+        const mp = mroom.players[mseat];
+        mp.connected = false;
+        if (!mroom.started) metroRooms.delete(mroom.code);
+        else {
+          io.to('metro:' + mroom.code).emit('metroOpponentLeft', { msg: 'Dost ka connection gaya, 60 second wait karo…' });
+          io.to('metro:' + mroom.code).emit('metroState', metroPayload(mroom));
+          if (!mroom.over) {
+            mp.timer = setTimeout(() => {
+              if (!mp.connected && !mroom.over) {
+                mp.finished = true;
+                if (mroom.players[1 - mseat].finished) metroFinish(mroom);
+                else { mroom.over = true; mroom.winner = 1 - mseat;
+                  if (mroom.raceTimer) clearTimeout(mroom.raceTimer);
+                  io.to('metro:' + mroom.code).emit('metroResult', metroPayload(mroom)); }
+              }
+            }, GRACE_MS);
+          }
+        }
+      }
+    }
     const proom = poolRooms.get(socket.data.poolRoom || '');
     if (proom) {
       const pseat = poolSeatOf(proom, socket);
@@ -506,4 +690,4 @@ io.on('connection', socket => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log('RTF Chess Online chal raha hai port ' + PORT));
+server.listen(PORT, () => console.log('RTF PRO LEAGUE chal raha hai port ' + PORT));

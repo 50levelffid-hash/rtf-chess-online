@@ -13,9 +13,10 @@ ok(html.includes("window.addEventListener('popstate'"),
   'popstate par lobby dikhta hai');
 ok(html.includes('window.__rtfHandleBack=function()'),
   'APK ke liye __rtfHandleBack maujood hai');
-ok(html.includes("if($('gameWrap').classList.contains('hidden')&&$('poolWrap').classList.contains('hidden'))return false;"),
+ok(html.includes("if($('gameWrap').classList.contains('hidden')&&$('poolWrap').classList.contains('hidden')&&$('metroWrap').classList.contains('hidden'))return false;"),
   'lobby par back = false (app band ho sakta hai)');
 ok(html.includes('__poolBackToLobby'), 'pool screen se back = lobby');
+ok(html.includes('__metroBackToLobby'), 'metro screen se back = lobby');
 const fn = html.slice(html.indexOf('window.__rtfHandleBack'));
 ok(fn.indexOf('backToLobby();') !== -1 && fn.indexOf('return true;') !== -1,
   'game par back = lobby + true (app band nahi hoga)');

@@ -17,6 +17,18 @@ ok(r.ok && r.frames.length > 20, 'break shot chala, animation frames mile');
 ok(r.state.balls.every(b => b.vx === 0 && b.vy === 0), 'shot ke baad sab ball ruke');
 ok(!P.shoot(s, 1, 0, 0.5).ok, 'galat baari par shot reject');
 
+/* Full power shot: cue poori table paar jaakar rack ko lage.
+   (ELON ki shikayat: full par bhi ball dusri ball tak nahi ja rahi thi —
+   wajah UI me slider reset thi, engine nahi.) */
+r = P.shoot(P.newGame(), 0, 0, 1);
+ok(r.firstContact !== null, 'full power break: cue rack tak pahuncha, pehla ball laga: ' + r.firstContact);
+const fs = require('fs');
+for (const f of ['public/pool-ui.js', 'public/index.html']) {
+  const src = fs.readFileSync(f, 'utf8');
+  ok(!src.includes('let v = 5;'), f + ': SHOT dabane par power slider reset nahi hota');
+  ok(src.includes("Math.max(5, Math.min(100, +$('poolPower').value"), f + ': charging slider wali taakat se shuru hota hai');
+}
+
 /* Foul: cue seedha pocket ki taraf */
 s = P.newGame();
 s.balls.forEach(b => { if (b.n !== 0) { b.x = 600; b.y = 100 + b.n * 12; } });
@@ -34,7 +46,7 @@ ok(r.pocketed.includes(7) && r.state.groups[0] === 'solid' && r.state.groups[1] 
   'pehla pocket: solid/stripe tay');
 ok(r.state.turn === 0 && !r.foul, 'pocket par baari jaari');
 
-/* 8-ball jeet aur jaldi 8 = haar */
+/* 8-ball jeet; jaldi 8 = haar nahi, foul + dusre ko ball-in-hand */
 s = P.newGame(); s.groups = ['solid', 'stripe'];
 s.balls.forEach(b => { if (b.n >= 1 && b.n <= 7) b.pocketed = true; });
 ok(P.remaining(s, 0) === 0 && P.legalFirst(s, 0).join() === '8', 'group khatm: sirf 8 legal');
@@ -48,7 +60,27 @@ const e2 = s.balls.find(b => b.n === 8);
 e2.x = 720; e2.y = 80; s.balls[0].x = 620; s.balls[0].y = 140;
 s.balls.forEach(b => { if (b.n !== 0 && b.n !== 8) { b.x = 200; b.y = 50 + b.n * 11; } });
 r = P.shoot(s, 0, Math.atan2(93 - 140, 707 - 620), 0.6);
-ok(r.state.over && r.state.winner === 1, 'jaldi 8 pocket = haar');
+ok(r.pocketed.includes(8) && !r.state.over && r.state.winner === null,
+  'jaldi 8 pocket = haar nahi, game jaari');
+ok(!!r.foul && /foul/i.test(r.foul) && r.state.ballInHand && r.state.turn === 1,
+  'jaldi 8 = foul, dusre ko ball-in-hand: ' + r.foul);
+const e2r = r.state.balls.find(b => b.n === 8);
+ok(!e2r.pocketed && e2r.x > 45 && e2r.x < P.W - 45 && e2r.y > 45 && e2r.y < P.H - 45,
+  '8-ball wapas table par rakha gaya: ' + Math.round(e2r.x) + ',' + Math.round(e2r.y));
+ok(r.state.balls.every(b => b.n === 8 || b.pocketed ||
+  Math.hypot(b.x - e2r.x, b.y - e2r.y) >= P.R * 2),
+  'wapas rakha 8-ball kisi ball se takra nahi raha');
+/* Ball-in-hand: dusra cue poori table me kahin bhi rakh kar maar sakta hai */
+const placed = { x: 700, y: 360 };
+r = P.shoot(r.state, 1, Math.PI, 0.35, placed);
+ok(r.ok, 'ball-in-hand: dusre ne cue door kone me rakh kar shot mara');
+/* AI ko ball-in-hand mile to wo bhi cue sahi jagah rakhta hai */
+s = P.newGame(); s.groups = ['solid', 'stripe']; s.turn = 1; s.ballInHand = true;
+s.balls.forEach(b => { if (b.n !== 0 && b.n !== 10) b.pocketed = true; });
+const ten = s.balls.find(b => b.n === 10); ten.x = 720; ten.y = 80;
+const aiPos = P.aiCuePos(s, 1);
+ok(aiPos.x > 45 && aiPos.x < P.W - 45 && Math.hypot(aiPos.x - ten.x, aiPos.y - ten.y) > P.R * 2,
+  'AI ball-in-hand: cue target ke peeche rakha ' + Math.round(aiPos.x) + ',' + Math.round(aiPos.y));
 
 /* AI teeno level shot deta hai, hard ka nishana easy se pakka */
 for (const lvl of ['easy', 'normal', 'hard']) {
@@ -58,6 +90,45 @@ for (const lvl of ['easy', 'normal', 'hard']) {
 const hard = P.aiShot(P.newGame(), 0, 'hard', () => 0.5);
 const easy = P.aiShot(P.newGame(), 0, 'easy', () => 0.99);
 ok(Math.abs(easy.angle - hard.angle) > 0.01, 'easy AI hard se zyada galti karta hai');
+
+/* Awaaz event: cue, goti-goti takkar, rail/pocket — frame ke saath */
+r = P.shoot(P.newGame(), 0, 0, 1);
+ok(Array.isArray(r.events) && r.events[0].type === 'cue' && r.events[0].f === 0,
+  'awaaz: shot shuru me cue lagne ka event');
+ok(r.events.some(e => e.type === 'ball' && e.v > 0.1),
+  'awaaz: goti par goti lagne ka event, taakat ke saath');
+ok(r.events.every((e, i) => e.v >= 0 && e.v <= 1 && (i === 0 || e.f >= r.events[i - 1].f)),
+  'awaaz: event frame kram me, taakat 0..1');
+ok(r.events.length < 240, 'awaaz: event ginti seema me (' + r.events.length + ')');
+
+/* UI: arrow speed kam + sirf apni dalni-wali ball number ke saath,
+   AI/opponent ki ball meri screen par nahi dikhegi.
+   Dono file (pool-ui.js aur index.html inline copy) sync honi chahiye. */
+for (const f of ['public/pool-ui.js', 'public/index.html']) {
+  const src = fs.readFileSync(f, 'utf8');
+  ok(src.includes('Math.min(0.036, 0.006 + n * 0.0014)') && !src.includes('Math.min(0.055'),
+    f + ': < > arrow speed kam (max 0.036 rad/step)');
+  ok(src.includes('renderTargets') && src.includes('poolTarget') && src.includes('Dalni hai'),
+    f + ': apni dalni-wali ball number ke saath dikhti hai');
+  ok(src.includes('mySeat()') && src.includes('Uski ball uski screen par dikhegi'),
+    f + ': opponent/AI ki ball meri screen par chhupi, uski screen par dikhegi');
+  ok(src.includes('playPoolSound(events[ei].type, events[ei].v)'),
+    f + ': takkar frame par pool awaaz bajti hai');
+}
+{
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  ok(html.includes('function playPoolSound(type,v)') && html.includes("type==='ball'"),
+    'index.html: goti takkar ki awaaz wala function hai');
+  ok(html.includes('<title>RTF PRO LEAGUE') && html.includes('<h1>RTF PRO LEAGUE</h1>'),
+    'index.html: screen par RTF PRO LEAGUE naam hai');
+}
+{
+  const html = fs.readFileSync('public/index.html', 'utf8');
+  ok(html.includes('id="poolTarget0"') && html.includes('id="poolTarget1"'),
+    'index.html: pool target patti dono taraf (chess app me set)');
+  ok(html.includes('id="pickPool"') && html.includes('id="poolCards"') && html.includes('id="poolWrap"'),
+    'index.html: lobby me Chess/Pool chunav + pool screen set hai');
+}
 
 /* --- Online server test --- */
 const PORT = 3199;
@@ -72,7 +143,7 @@ function once(sock, ev, ms) {
 (async () => {
   await new Promise(res => server.stdout.once('data', res));
   const health = await (await fetch('http://127.0.0.1:' + PORT + '/health')).json();
-  ok(health.version === 8 && health.games.includes('pool'), 'health v8, chess+pool');
+  ok(health.version === 14 && health.games.includes('pool'), 'health v14 RTF PRO LEAGUE, chess+pool');
 
   /* Dost room code */
   const a = client(), b = client();
