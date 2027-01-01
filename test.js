@@ -15,7 +15,7 @@ let pass = 0;
 function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; console.log('✅', msg); }
 
 (async () => {
-  const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT }, stdio: 'pipe' });
+  const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, MATCH_COUNTDOWN_MS: '300' }, stdio: 'pipe' });
   try {
     await wait(900);
     const health = await (await fetch(URL + '/health')).json();
@@ -38,6 +38,16 @@ function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; con
     ok(ma.color !== mb.color, 'match mila, rang alag (' + ma.color + '/' + mb.color + ')');
     ok(ma.opponent === 'Dost' && mb.opponent === 'ELON', 'opponent naam sahi');
     const white = ma.color === 'w' ? a : b, black = ma.color === 'w' ? b : a;
+
+    // ready 3-2-1: dono ready -> matchStart countdown, usse pehle chaal band
+    white.emit('move', { from: 52, to: 36 });
+    const rej0 = await once(white, 'moveRejected');
+    ok(/countdown/.test(rej0.msg), 'countdown se pehle chaal roki gayi');
+    const msP = Promise.all([once(a, 'matchStart'), once(b, 'matchStart')]);
+    a.emit('ready'); b.emit('ready');
+    const [msa, msb] = await msP;
+    ok(msa.startAt === msb.startAt && msa.startAt > Date.now(), 'dono ko ek hi ready countdown startAt mila');
+    await wait(Math.max(0, msa.startAt - Date.now()) + 60);
 
     // illegal: black pehle chale
     black.emit('move', { from: 12, to: 28 }); // e7-e5, safed ki baari hai

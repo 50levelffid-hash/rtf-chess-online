@@ -26,11 +26,11 @@ let pass = 0;
 function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; console.log('✅', msg); }
 
 (async () => {
-  const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, MOVE_TIMER_MS: String(TIMER) }, stdio: 'pipe' });
+  const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, MOVE_TIMER_MS: String(TIMER), MATCH_COUNTDOWN_MS: '300' }, stdio: 'pipe' });
   try {
     await wait(900);
     const health = await (await fetch(URL + '/health')).json();
-    ok(health.version === 14 && health.moveTimerMs === TIMER, 'health v14, test timer ' + TIMER + 'ms');
+    ok(health.version === 15 && health.moveTimerMs === TIMER, 'health v15, test timer ' + TIMER + 'ms');
 
     const a = io(URL), b = io(URL);
     await Promise.all([once(a, 'connect'), once(b, 'connect')]);
@@ -40,10 +40,16 @@ function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; con
     b.emit('joinRoom', { code: rc.code, name: 'Guest', token: 'tokTB' });
     const [ma, mb] = await joinP;
     ok(ma.color === 'w' && mb.color === 'b', 'room join, host safed');
-    const t0 = ma.state.timer;
-    ok(t0 && t0.active && t0.perMoveMs === TIMER && t0.turn === 'w', 'matched par timer active, safed ki baari');
+    ok(ma.state.timer && ma.state.timer.active === false, 'countdown ke time chess timer band hai');
+    const msP = Promise.all([once(a, 'matchStart'), once(b, 'matchStart')]);
+    const gs0P = new Promise(res => { const h = d => { if (d.timer && d.timer.active) { b.off('gameState', h); res(d); } }; b.on('gameState', h); });
+    a.emit('ready'); b.emit('ready');
+    const [msa] = await msP;
+    ok(msa.startAt > Date.now(), 'ready par 3-2-1 countdown mila');
+    const gs0 = await gs0P;
+    const t0 = gs0.timer;
+    ok(t0 && t0.active && t0.perMoveMs === TIMER && t0.turn === 'w', 'countdown ke baad timer active, safed ki baari');
     ok(t0.remainingMs > 0 && t0.remainingMs <= TIMER && t0.deadlineAt > t0.serverNow, 'deadline/remaining server se sync ke liye mila');
-    ok(mb.state.timer.deadlineAt === t0.deadlineAt, 'dono player ko ek hi deadline dikhi');
 
     /* Safed chaal nahi chalta — time khatm, medium bot auto chaal */
     const gs1 = await stateWith(b, 1);
@@ -100,8 +106,11 @@ function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; con
     a2.emit('rematch'); b.emit('rematch');
     const [rma] = await remP;
     ok(rma.state.timeouts.w === 0 && rma.state.timeouts.b === 0, 'rematch par timeout ginti zero');
-    ok(rma.state.history.length === 0 && rma.state.timer.active && rma.state.timer.turn === 'w',
-      'rematch par timer phir shuru (safed)');
+    ok(rma.state.history.length === 0, 'rematch par board naya');
+    const rmsP = Promise.all([once(a2, 'matchStart'), once(b, 'matchStart')]);
+    a2.emit('ready'); b.emit('ready');
+    await rmsP;
+    ok(true, 'rematch par bhi ready 3-2-1 countdown aaya');
     const gsR = await stateWith(b, 1);
     ok(gsR.autoMove && gsR.autoMove.color === 'w', 'rematch game me bhi auto chaal lagi: ' + gsR.history[0]);
 

@@ -20,4 +20,10 @@ ok(html.includes('__metroBackToLobby'), 'metro screen se back = lobby');
 const fn = html.slice(html.indexOf('window.__rtfHandleBack'));
 ok(fn.indexOf('backToLobby();') !== -1 && fn.indexOf('return true;') !== -1,
   'game par back = lobby + true (app band nahi hoga)');
+ok(html.includes('matchOverlay') && html.includes('if(mmOpen)mmCancel();'),
+  'matchmaking page par back = cancel + lobby');
+ok(html.includes("window.__metroBackToLobby();\n    try { history.replaceState"),
+  'metro back button seedha lobby (history par nirbhar nahi)');
+ok(html.includes("location.replace('metro.html')"),
+  'metro iframe history entry nahi banata');
 console.log('back-test: ' + pass + ' pass');

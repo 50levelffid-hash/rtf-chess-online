@@ -30,8 +30,6 @@
     text-shadow:0 2px 0 rgba(0,0,0,.35); }
   .chip.coin .value { color:#ffd94d; }
   .chip.mult .value { color:#fda4af; }
-  .chip.board-chip .value { color:#5eead4; font-size:17px; padding-top:3px; }
-  .chip.board-chip.active { background:linear-gradient(180deg,rgba(8,110,95,.92),rgba(6,78,68,.92)); outline:2px solid #5eead4; }
   .icon-btn { pointer-events:auto; height:46px; min-width:46px; border:none; border-radius:14px; cursor:pointer;
     background:linear-gradient(180deg,rgba(23,43,72,.88),rgba(13,28,50,.88)); color:#fff; font-family:inherit;
     font-size:15px; font-weight:900; box-shadow:0 3px 0 rgba(0,0,0,.3); padding:0 10px; }
@@ -51,13 +49,7 @@
   @keyframes powWarn { 50%{ background:#b91c1c; } }
   @media (prefers-reduced-motion:reduce){ .power.warn{ animation:none; } }
   .chip { transition:transform .13s ease; }
-  .missions { margin:0 0 15px; }
-  .missions h3 { margin:0 0 8px; font-size:13px; letter-spacing:.1em; text-transform:uppercase; color:#9a3412; }
-  .mission-list { display:flex; flex-wrap:wrap; gap:6px; justify-content:center; }
-  .mission { font-size:12px; font-weight:800; color:#475569; background:#fff;
     border:2px dashed #cbd5e1; border-radius:999px; padding:4px 11px; }
-  .mission.done { color:#065f46; background:#d1fae5; border:2px solid #10b981; }
-  .mission-line { font-weight:900; color:#0f766e; font-size:14.5px; margin:0 0 13px; }
 
   #toast { position:fixed; top:21%; left:50%; transform:translate(-50%,-50%) scale(.8); z-index:6;
     font-size:clamp(20px,5.6vw,42px); font-weight:900; color:#fff; pointer-events:none; opacity:0; text-align:center;
@@ -76,9 +68,6 @@
     box-shadow:0 4px 0 rgba(0,0,0,.3); touch-action:none; }
   .pad button small { font-size:8.5px; letter-spacing:.08em; margin-top:3px; font-weight:800; opacity:.88; }
   .pad button:active { transform:translateY(3px) scale(.96); box-shadow:0 1px 0 rgba(0,0,0,.3); background:rgba(234,88,12,.78); }
-  #boardBtn { background:rgba(8,110,95,.68); }
-  #boardBtn:active { background:rgba(13,148,136,.92); }
-  #boardBtn:disabled { opacity:.36; }
   @media (max-width:520px){
     #hud{ gap:4px; padding-left:7px; padding-right:7px; }
     .hud-left,.hud-right{ gap:4px; }
@@ -86,8 +75,6 @@
     .chip .label{ font-size:8px; letter-spacing:.07em; }
     .chip.mult{ display:none; }
     .chip.dist-chip{ display:none; }
-    .chip.board-chip{ display:none; }
-    .chip.board-chip{ min-width:60px; } .chip.board-chip .value{ font-size:13.5px; }
     .icon-btn{ height:40px; min-width:38px; border-radius:11px; padding:0 7px; }
     #muteBtn{ font-size:9px; }
     #powers{ top:calc(58px + env(safe-area-inset-top,0px)); left:7px; }
@@ -120,7 +107,6 @@
   .legend span { font-size:11.5px; font-weight:900; border-radius:999px; padding:4px 11px; color:#fff;
     box-shadow:0 2px 0 rgba(0,0,0,.25); }
   .legend .lg-magnet{ background:#dc2626; } .legend .lg-jet{ background:#ea580c; }
-  .legend .lg-shoe{ background:#7c3aed; } .legend .lg-board{ background:#0d9488; }
   .legend .lg-train{ background:#b91c1c; }
   #trainWarn { position:fixed; top:calc(66px + env(safe-area-inset-top,0px)); left:50%;
     transform:translateX(-50%); z-index:7; display:none; pointer-events:none;
@@ -180,7 +166,6 @@
     <div class="chip coin" id="coinChip"><span class="label">● Coins</span><span class="value" id="coinVal">0</span></div>
   </div>
   <div class="hud-right">
-    <div class="chip board-chip" id="boardChip"><span class="label">Hoverboard</span><span class="value" id="boardVal">READY</span></div>
     <div class="chip dist-chip"><span class="label">Distance</span><span class="value" id="distVal">0m</span></div>
     <button class="icon-btn" id="muteBtn" aria-label="Toggle sound">SOUND ON</button>
     <button class="icon-btn" id="pauseBtn" aria-label="Pause game">❚❚</button>
@@ -196,41 +181,26 @@
 <div id="toast"></div>
 <div id="trainWarn">⚠ TRAIN AA RAHI HAI!</div>
 
-<div id="controls">
-  <div class="pad">
-    <button id="boardBtn" aria-label="Activate hoverboard">◆<small>BOARD</small></button>
-  </div>
-</div>
 
 <div class="overlay" id="startScreen">
   <div class="card">
     <h1>METRO <span class="dash">DASH</span> 3D</h1>
     <p class="sub">Guard peeche hai! Trainon se bacho, ramp ya super shoes se chhat par chadho, coins looto.</p>
     <div><span class="best-line" id="bestLine">Best score: 0</span></div>
-    <div class="wallet-line">
-      <span id="walletCoins">🪙 Wallet: 0 coins</span>
-    </div>
-    <div class="shop">
-      <h3>👕 Runner chuno — coins se unlock karo</h3>
-      <div class="char-grid" id="charGrid"></div>
-      <p id="shopMsg"></p>
-    </div>
-    <button class="big-btn" id="startBtn">RUN!</button>
+    <button class="big-btn" id="startBtn">▶ RUN! — Game Start</button>
     <div class="howto" style="margin-top:14px">
       <span><b>Swipe left / right</b>: lane badlo</span>
       <span><b>Swipe up</b> / Space: jump</span>
       <span><b>Swipe down</b> / S: slide</span>
-      <span><b>2×tap</b> / B: board</span>
     </div>
     <div class="legend">
       <span class="lg-magnet">🧲 Coin Magnet</span>
       <span class="lg-jet">🚀 Jetpack = lambi flight!</span>
       <span class="lg-shoe">👟 Super Shoes = train ki chhat par jump!</span>
-      <span class="lg-board">◆ Hoverboard = 1 crash free</span>
       <span class="lg-train">⚠ Running Train = lane badlo ya chhat par chadho!</span>
       <span style="background:#1e3a5f">👮 Guard: dusri thokar = pakde gaye!</span>
+      <span style="background:#7c2d12">🌇 Har 800m par nayi jagah — Sunset, Night Neon, Park, Desert…</span>
     </div>
-    <div class="missions"><h3>🎯 Missions</h3><div class="mission-list" id="missionList"></div></div>
   </div>
 </div>
 
@@ -245,12 +215,7 @@
       <div><span class="n" id="finalDist">0m</span><span class="t">Distance</span></div>
       <div><span class="n" id="finalBest">0</span><span class="t">Best Score</span></div>
     </div>
-    <p class="mission-line" id="missionLine"></p>
-    <div class="wallet-line">
-      <span id="overWallet">🪙 Wallet: 0 coins</span>
-    </div>
     <button class="big-btn" id="againBtn">PHIR SE BHAAGO</button>
-    <button class="ghost-btn" id="menuBtn">Menu</button>
   </div>
 </div>
 
@@ -260,7 +225,6 @@
     <p class="sub">Saans le lo, train ruk gayi hai.</p>
     <button class="big-btn" id="resumeBtn">RESUME</button>
     <button class="ghost-btn" id="restartBtn">Restart</button>
-    <button class="ghost-btn" id="pauseMenuBtn">Menu</button>
   </div>
 </div>
 
@@ -291,7 +255,7 @@ var scene=new THREE.Scene();
 scene.fog=new THREE.Fog(0xb7e2f2,60,170);
 var camera=new THREE.PerspectiveCamera(62,window.innerWidth/window.innerHeight,0.1,520);
 
-scene.add(new THREE.HemisphereLight(0xdff4ff,0xa8895c,1.28));
+var hemi=new THREE.HemisphereLight(0xdff4ff,0xa8895c,1.28);scene.add(hemi);
 var sun=new THREE.DirectionalLight(0xffdfae,2.18);
 sun.position.set(16,30,12); scene.add(sun);
 var fill=new THREE.DirectionalLight(0xbfe3ff,0.5);
@@ -322,11 +286,14 @@ function rand(a,b){return a+_rng()*(b-a);}
 function pick(arr){return arr[(_rng()*arr.length)|0];}
 
 /* gradient sky dome + sun glow */
+var skyUniforms={
+  top:{value:new THREE.Color(0x2682f0)},mid:{value:new THREE.Color(0x80c9f7)},low:{value:new THREE.Color(0xfcedcc)}
+};
 var sky=new THREE.Mesh(new THREE.SphereGeometry(430,24,14),new THREE.ShaderMaterial({
-  side:THREE.BackSide,depthWrite:false,fog:false,
+  side:THREE.BackSide,depthWrite:false,fog:false,uniforms:skyUniforms,
   vertexShader:'varying vec3 vP; void main(){ vP=position; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
-  fragmentShader:'varying vec3 vP; void main(){ float h=normalize(vP).y;'+
-    ' vec3 top=vec3(0.15,0.51,0.94); vec3 mid=vec3(0.50,0.79,0.97); vec3 low=vec3(0.99,0.93,0.80);'+
+  fragmentShader:'varying vec3 vP; uniform vec3 top; uniform vec3 mid; uniform vec3 low;'+
+    ' void main(){ float h=normalize(vP).y;'+
     ' vec3 c=h>0.18?mix(mid,top,smoothstep(0.18,0.75,h)):mix(low,mid,smoothstep(-0.06,0.18,h));'+
     ' gl_FragColor=vec4(c,1.0); }'
 }));
@@ -462,6 +429,30 @@ var buildingMats=buildingPalette.map(function(c,i){
   return new THREE.MeshLambertMaterial({map:buildingTexture(c,shopNames[i%shopNames.length])});
 });
 var roofMats=[mat(0x8d5a4a),mat(0x6b7a8d),mat(0xa2675a)];
+
+/* ===== Alag-alag jagah: har 800m par theme badlega, bore nahi hoga ===== */
+var THEMES=[
+  {name:'🏙️ Metro City',top:0x2682f0,mid:0x80c9f7,low:0xfcedcc,fog:0xb7e2f2,hemiSky:0xdff4ff,hemiGround:0xa8895c,hemiI:1.28,sun:0xffdfae,sunI:2.18,tint:0xffffff,grass:0xffffff},
+  {name:'🌇 Sunset Bazaar',top:0x3b2a73,mid:0xf57340,low:0xffcc73,fog:0xf2a56b,hemiSky:0xffd9b0,hemiGround:0x8a5a3c,hemiI:1.05,sun:0xff9a3c,sunI:1.9,tint:0xffc9a3,grass:0xffd9a8},
+  {name:'🌃 Night Neon',top:0x05081f,mid:0x141a59,low:0x401f73,fog:0x141b3d,hemiSky:0x8fb7ff,hemiGround:0x1c2440,hemiI:0.78,sun:0xaac4ff,sunI:0.95,tint:0x8fa3cc,grass:0x5f7fa8},
+  {name:'🌳 Green Park',top:0x1a738c,mid:0x59bfb3,low:0xd9f2d9,fog:0xa8d8c8,hemiSky:0xd8fff0,hemiGround:0x4a7a52,hemiI:1.15,sun:0xeaffea,sunI:1.8,tint:0xd8f0d0,grass:0xb8ffc8},
+  {name:'🏜️ Desert Dhoop',top:0x338cd9,mid:0xa6d9f2,low:0xffe6a6,fog:0xf2d8a0,hemiSky:0xfff2d0,hemiGround:0xc9a05c,hemiI:1.35,sun:0xffe9a8,sunI:2.4,tint:0xffe0b0,grass:0xf2d88f},
+  {name:'❄️ Snow Thand',top:0x73a6e6,mid:0xbfe0ff,low:0xf7fcff,fog:0xdcecf7,hemiSky:0xffffff,hemiGround:0xb8c8d8,hemiI:1.2,sun:0xffffff,sunI:1.9,tint:0xeaf2ff,grass:0xe8f4ff}
+];
+var themeIdx=0;
+function applyTheme(i,announce){
+  var t=THEMES[i%THEMES.length];
+  skyUniforms.top.value.setHex(t.top);
+  skyUniforms.mid.value.setHex(t.mid);
+  skyUniforms.low.value.setHex(t.low);
+  scene.fog.color.setHex(t.fog);
+  hemi.color.setHex(t.hemiSky);hemi.groundColor.setHex(t.hemiGround);hemi.intensity=t.hemiI;
+  sun.color.setHex(t.sun);sun.intensity=t.sunI;
+  grassMat.color.setHex(t.grass);
+  platformTopMat.color.setHex(t.tint);
+  buildingMats.forEach(function(m){m.color.setHex(t.tint);});
+  if(announce&&typeof toast==='function')toast('🌍 Nayi jagah: '+t.name+'!');
+}
 var billboardMats=[['DASH!','#ea580c'],['METRO','#0f766e'],['SALE ★','#dc2626'],['GO!','#1d4ed8'],['PIZZA','#b45309']].map(function(b){
   return new THREE.MeshLambertMaterial({map:canvasTex(320,110,function(g){
     g.fillStyle=b[1];g.fillRect(0,0,320,110);
@@ -1056,10 +1047,6 @@ function refreshMenuStats(){
   var bl=document.getElementById('bestLine');
   if(bl&&typeof bestScore!=='undefined')
     bl.textContent='Best score: '+Math.floor(bestScore)+'  •  Best distance: '+Math.floor(bestDist)+'m';
-  var wc=document.getElementById('walletCoins');
-  if(wc)wc.textContent='🪙 Wallet: '+bankCoins+' coins';
-  var ow=document.getElementById('overWallet');
-  if(ow)ow.textContent='🪙 Wallet: '+bankCoins+' coins';
 }
 
 /* ==================== chasing guard (original) ==================== */
@@ -1594,7 +1581,7 @@ var MAGNET_DUR=12,JET_DUR=13.5,SHOE_DUR=13,BOARD_DUR=16;
 
 var $=function(id){return document.getElementById(id);};
 var scoreVal=$('scoreVal'),coinVal=$('coinVal'),distVal=$('distVal'),scoreLabel=$('scoreLabel'),
-    boardVal=$('boardVal'),boardChip=$('boardChip'),boardBtn=$('boardBtn'),toastEl=$('toast'),trainWarnEl=$('trainWarn'),
+    toastEl=$('toast'),trainWarnEl=$('trainWarn'),
     flashEl=$('flash'),speedGlowEl=$('speedGlow');
 var toastTimer=null;
 function toast(text){
@@ -1612,43 +1599,14 @@ function updateHUD(){
   coinVal.textContent=coins;
   distVal.textContent=Math.floor(distance)+'m';
   scoreLabel.textContent='Score ×'+multiplier;
-  if(boardActive>0){boardVal.textContent='ON '+Math.ceil(boardActive)+'s';boardChip.classList.add('active');}
-  else{boardVal.textContent=boardCharges>0?'READY ×'+boardCharges:'—';boardChip.classList.remove('active');}
-  boardBtn.disabled=!(boardCharges>0&&boardActive<=0&&state==='playing');
   setPower('powMagnet','powMagnetBar',magnetT,MAGNET_DUR);
   setPower('powJet','powJetBar',jetpackT,JET_DUR);
   $('powJet').classList.toggle('warn',jetpackT>0&&jetpackT<3.4);
   $('powJetSec').textContent=jetpackT>0?Math.ceil(jetpackT)+'s':'';
-  if(typeof checkMissions==='function')checkMissions();
   setPower('powShoe','powShoeBar',sneakersT,SHOE_DUR);
   speedGlowEl.style.opacity=(state==='playing'&&speed>29)?'1':'0';
 }
 
-/* ============================ missions (session) ============================ */
-var missions=[
-  {id:'dist',text:'🏃 600m ek run me',done:false,test:function(){return distance>=600;}},
-  {id:'coins',text:'🪙 60 coins ek run me',done:false,test:function(){return coins>=60;}},
-  {id:'jet',text:'🚀 Jetpack ride lo',done:false,test:function(){return jetpackRides>=1;}},
-  {id:'score',text:'⭐ 5000 score',done:false,test:function(){return score>=5000;}},
-  {id:'board',text:'◆ 2 baar hoverboard',done:false,test:function(){return boardsUsed>=2;}}
-];
-function renderMissions(){
-  var el=$('missionList');if(!el)return;
-  el.innerHTML=missions.map(function(m){
-    return '<span class="mission'+(m.done?' done':'')+'">'+(m.done?'✓ ':'')+m.text+'</span>';
-  }).join('');
-}
-function checkMissions(){
-  if(!missions||state!=='playing')return;
-  missions.forEach(function(m){
-    if(!m.done&&m.test()){
-      m.done=true;renderMissions();
-      toast('🎯 Mission pura: '+m.text);
-      tone(784,0.16,'square',0.07);tone(1046,0.24,'square',0.07,null,audioCtx?audioCtx.currentTime+0.13:0);
-      score+=250*multiplier;
-    }
-  });
-}
 function pulseCoinChip(){
   var now=performance.now();
   if(now-lastCoinPulse<110)return;
@@ -1919,15 +1877,6 @@ function slide(){
   else sliding=0.82;
   tone(250,0.14,'triangle',0.06,140);
 }
-function activateBoard(){
-  if(state!=='playing'||boardActive>0)return;
-  if(boardCharges<=0){toast('Board khatm! 25 coins = naya');return;}
-  boardCharges--;boardsUsed++;boardActive=BOARD_DUR;board.visible=true;
-  toast('HOVERBOARD ON! ◆');
-  tone(520,0.26,'sawtooth',0.05,1080);
-  spawnParticles(playerX,playerY+0.3,0,16,0x5eead4,1.6,2.2,0.6,3);
-  updateHUD();
-}
 function clearWorld(){
   obstacles.forEach(function(o){scene.remove(o.mesh);});obstacles=[];
   coinList.forEach(function(c){scene.remove(c);});coinList=[];
@@ -1940,6 +1889,7 @@ function startGame(){
   lane=1;playerX=0;playerY=0;vy=0;grounded=true;coyote=0;sliding=0;
   slideQueued=false;jumpBuffer=0;
   speed=19;distance=0;coins=0;score=0;multiplier=1;elapsed=0;
+  themeIdx=0;applyTheme(0,false);
   boardCharges=1;boardActive=0;invuln=0;stumbleTimer=0;stumblePose=0;speedPenalty=0;
   magnetT=0;jetpackT=0;sneakersT=0;powerSpawnIn=11;skyCoinIn=0;jetWarned=false;descentStarted=false;
   board.visible=false;jetpack.visible=false;backpack.visible=true;
@@ -1967,8 +1917,7 @@ function startGame(){
   tone(784,0.2,'square',0.05,null,audioCtx?audioCtx.currentTime+0.2:0);
   updateHUD();
 }
-function goMenu(){
-  if(versus&&window.__metroOnMenu){try{window.__metroOnMenu();}catch(e){}return;}
+function showStartScreen(){
   clearWorld();state='ready';trainWarnEl.classList.remove('show');
   lane=1;playerY=0;vy=0;grounded=true;sliding=0;
   boardActive=0;board.visible=false;jetpackT=0;jetpack.visible=false;backpack.visible=true;
@@ -1980,6 +1929,12 @@ function goMenu(){
   $('pauseScreen').classList.add('hidden');
   $('startScreen').classList.remove('hidden');
   updateHUD();
+}
+function goMenu(){
+  /* RTF PRO LEAGUE ke andar ho to back/menu = seedha lobby home,
+     metro ke apne menu me atko mat (free play me bhi). */
+  if(window.__metroOnMenu){try{window.__metroOnMenu();}catch(e){}return;}
+  showStartScreen();
 }
 function gameOver(reason){
   state='over';trainWarnEl.classList.remove('show');crashTimer=0;shake=0.85;flash=1;
@@ -1996,24 +1951,11 @@ function gameOver(reason){
   $('finalDist').textContent=Math.floor(distance)+'m';
   $('finalBest').textContent=Math.floor(bestScore);
   $('newBest').style.display=isBest&&finalScore>0?'inline-block':'none';
-  var doneCount=missions.filter(function(m){return m.done;}).length;
-  $('missionLine').textContent='🎯 Missions: '+doneCount+'/'+missions.length+' pure'+
-    (doneCount<missions.length?' — agla: '+missions.filter(function(m){return !m.done;})[0].text:' — sab pure! 🏆');
   if(window.__metroOnOver)try{window.__metroOnOver({score:finalScore,coins:coins,distance:Math.floor(distance)});}catch(e){}
   refreshMenuStats();
   setTimeout(function(){
     if(state==='over')$('overScreen').classList.remove('hidden');
   },800);
-  updateHUD();
-}
-function boardSave(obs){
-  if(obs.moving)trainWarnEl.classList.remove('show');
-  boardActive=0;board.visible=false;invuln=2.4;shake=0.5;flash=0.55;
-  toast('BOARD NE BACHA LIYA! 💥');
-  tone(720,0.3,'square',0.08,170);noiseBurst(0.22,0.12);
-  spawnParticles(playerX,playerY+0.4,0,30,0x14b8a6,3,3.6,0.8,8);
-  scene.remove(obs.mesh);
-  obstacles.splice(obstacles.indexOf(obs),1);
   updateHUD();
 }
 function stumble(obs){
@@ -2057,8 +1999,6 @@ $('againBtn').addEventListener('click',startGame);
 $('restartBtn').addEventListener('click',startGame);
 $('resumeBtn').addEventListener('click',togglePause);
 $('pauseBtn').addEventListener('click',function(){initAudio();togglePause();});
-$('menuBtn').addEventListener('click',goMenu);
-$('pauseMenuBtn').addEventListener('click',goMenu);
 $('muteBtn').addEventListener('click',function(){
   muted=!muted;
   $('muteBtn').textContent=muted?'SOUND OFF':'SOUND ON';
@@ -2068,7 +2008,6 @@ function bindBtn(id,fn){
   var el=$(id);
   el.addEventListener('pointerdown',function(e){e.preventDefault();initAudio();fn();});
 }
-bindBtn('boardBtn',activateBoard);
 
 window.addEventListener('keydown',function(e){
   var k=e.key.toLowerCase();
@@ -2083,7 +2022,6 @@ window.addEventListener('keydown',function(e){
   else if(k==='arrowright'||k==='d')move(1);
   else if(k==='arrowup'||k==='w'||k===' ')jump();
   else if(k==='arrowdown'||k==='s')slide();
-  else if(k==='b'||k==='shift')activateBoard();
   else if(k==='p'||k==='escape')togglePause();
   else if(k==='m')$('muteBtn').click();
 });
@@ -2122,9 +2060,7 @@ function endPointer(e){
       swipeAction(dx,dy);
       lastTap=0;
     }else if(e.type==='pointerup'){
-      var now=performance.now();
-      if(now-lastTap<330){activateBoard();lastTap=0;}
-      else lastTap=now;
+      lastTap=performance.now();
     }
   }
   touchStart=null;swipeActed=false;
@@ -2313,7 +2249,6 @@ function step(dt){
 
   if(state==='playing'){
     /* timers */
-    if(boardActive>0){boardActive-=dt;if(boardActive<=0){board.visible=false;toast('Hoverboard khatm');}}
     if(magnetT>0)magnetT-=dt;
     if(sneakersT>0)sneakersT-=dt;
     if(jetpackT>0){
@@ -2336,10 +2271,14 @@ function step(dt){
 
     var newMult=Math.min(10,1+Math.floor(distance/300));
     if(newMult>multiplier){multiplier=newMult;toast('SCORE ×'+multiplier+'! 🔥');tone(880,0.2,'square',0.06,1320);}
-    var targetSpeed=Math.min(36,19+distance*0.0105)*(speedPenalty>0?0.55:1);
+    /* 100000 metre paar karne ke baad running thodi aur fast ho jayegi */
+    var longRunBonus=distance>=100000?Math.min(8,2+(distance-100000)/50000):0;
+    var targetSpeed=Math.min(36+longRunBonus,19+distance*0.0105+longRunBonus)*(speedPenalty>0?0.55:1);
     speed+=(targetSpeed-speed)*Math.min(1,dt*2.6);
     worldSpeed=speed;
     distance+=speed*dt;
+    var zone=Math.floor(distance/800)%THEMES.length;
+    if(zone!==themeIdx){themeIdx=zone;applyTheme(zone,true);}
     score+=speed*dt*1.25*multiplier;
 
     /* occasional running train, only after the opening stretch */
@@ -2559,8 +2498,7 @@ function step(dt){
         }
       }
       if(hit&&invuln<=0&&jetpackT<=0){
-        if(boardActive>0)boardSave(ob);
-        else if(ob.type==='train'||ob.type==='movingTrain')gameOver(reason);
+        if(ob.type==='train'||ob.type==='movingTrain')gameOver(reason);
         else if(stumbleTimer>0){guardCaught=true;gameOver('Guard ne pakad liya! Dusri thokar lag gayi 👮');}
         else stumble(ob);
         break;
@@ -2585,10 +2523,6 @@ function step(dt){
           scene.remove(coin);coinList.splice(cj,1);
           coins++;bankCoins++;score+=15*multiplier;pulseCoinChip();
           tone(1180,0.11,'sine',0.075,1760);
-          if(coins%25===0){
-            boardCharges++;toast('+1 HOVERBOARD mila! ◆');
-            tone(660,0.28,'triangle',0.09,1320);
-          }
         }
       }
       /* power-up pickup */
@@ -2663,13 +2597,13 @@ function loop(){
   }
 }
 applyOutfit(selectedChar);renderShop();refreshMenuStats();
-updateHUD();renderMissions();
+updateHUD();
 /* RTF PRO LEAGUE parent page ke liye bridge */
 window.__metro={
   stats:function(){return{state:state,score:Math.floor(score),coins:coins,distance:Math.floor(distance)};},
   setVersus:function(v){versus=!!v;versusGo=false;},
   startVersus:function(seed){_rngState=(seed>>>0)||1;versus=true;versusGo=true;startGame();versusGo=false;},
-  stopToMenu:function(){versus=false;versusGo=false;goMenu();}
+  stopToMenu:function(){versus=false;versusGo=false;showStartScreen();}
 };
 loop();
 })();

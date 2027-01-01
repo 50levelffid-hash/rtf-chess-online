@@ -97,7 +97,7 @@
   .cardOffline{background:linear-gradient(120deg,#123524,#1d5c3a 55%,#0d281a)}
   #lobby .footNote{text-align:center;color:#8a795c;font-size:12px;margin-top:18px;line-height:1.6}
   /* ===== GAME TOP BAR (mockup: back teer left, MIC/SOUND right) ===== */
-  .gameTop{display:flex;align-items:center;gap:10px;max-width:1100px;margin:0 auto;padding:12px 12px 2px}
+  .gameTop{display:flex;align-items:center;gap:10px;max-width:1100px;margin:0 auto;padding:12px 12px 8px;position:sticky;top:0;z-index:60;background:linear-gradient(180deg,#1d150d 82%,rgba(29,21,13,0))}
   #backBtn{flex:0 0 46px;width:46px;height:46px;padding:0;font-size:24px;border-radius:13px;background:#171008;border:1px solid #4a3820;color:#f5ead9}
   .gameTop .gtTitle{flex:1;min-width:0;text-align:left}
   .gameTop .gtTitle h1{font-size:24px;letter-spacing:1px}
@@ -165,6 +165,37 @@
   .poolPanel{background:#1d1610;border:1px solid #3a2a18;border-radius:14px;padding:14px;margin:0 12px 12px}
   .poolPanel h3{margin:0 0 8px;color:#f2c14e;font-size:15px}
   .poolCode{flex:1.4;padding:11px;border-radius:10px;border:1px solid #4a3820;background:#120e0a;color:#f5ead9;font-size:14px;min-width:0}
+  /* ===== MATCHMAKING PAGE (sab 1v1 online) ===== */
+  #matchOverlay{position:fixed;inset:0;z-index:95;display:none;align-items:center;justify-content:center;padding:18px;background:radial-gradient(900px 640px at 50% 18%,#3d2a10,#120e0a 68%)}
+  #matchOverlay.open{display:flex}
+  .mmCard{width:min(94vw,430px);text-align:center;background:linear-gradient(180deg,#241a10,#171008);border:1.5px solid #6b4a12;border-radius:24px;padding:26px 20px 20px;box-shadow:0 24px 60px rgba(0,0,0,.65)}
+  .mmIcon{font-size:58px;line-height:1;filter:drop-shadow(0 8px 14px rgba(0,0,0,.55))}
+  .mmTitle{margin:8px 0 2px;font-size:27px;letter-spacing:1px;color:#f2c14e}
+  .mmSub{color:#cbb894;font-size:13.5px;margin:0 0 14px}
+  .mmRadar{position:relative;width:118px;height:118px;margin:6px auto 12px;border-radius:50%;border:2px solid #6b4a12;background:radial-gradient(circle,#2a1f14 0 34%,#1d1610 35% 62%,#171008 63%)}
+  .mmRadar:before,.mmRadar:after{content:'';position:absolute;inset:18px;border-radius:50%;border:1.5px solid rgba(242,193,78,.35)}
+  .mmRadar:after{inset:38px}
+  .mmRadar i{position:absolute;left:50%;top:50%;width:50%;height:3px;transform-origin:0 50%;background:linear-gradient(90deg,rgba(242,193,78,0),#ffd970);border-radius:99px;animation:mmSweep 1.6s linear infinite}
+  .mmRadar b{position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px;border-radius:50%;background:#ffd970;box-shadow:0 0 16px #f2c14e}
+  @keyframes mmSweep{to{transform:rotate(360deg)}}
+  .mmTimer{font-size:42px;font-weight:900;letter-spacing:2px;color:#ffd970;font-variant-numeric:tabular-nums;line-height:1.05;text-shadow:0 3px 14px rgba(242,193,78,.35)}
+  .mmTimerLab{font-size:11px;letter-spacing:2.5px;color:#cbb894;text-transform:uppercase;margin-bottom:12px}
+  .mmVs{display:flex;align-items:center;justify-content:center;gap:12px;margin:4px 0 12px}
+  .mmPlayer{flex:1;min-width:0;background:#120e0a;border:1px solid #4a3820;border-radius:14px;padding:10px 6px}
+  .mmPlayer .ava{font-size:30px;line-height:1.15}
+  .mmPlayer .nm{font-weight:900;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mmPlayer .st2{font-size:11.5px;color:#cbb894;font-weight:700}
+  .mmPlayer.ready{border-color:#2e9e4f;box-shadow:0 0 0 1px #2e9e4f}
+  .mmVsMid{font-size:22px;font-weight:900;color:#f2c14e;flex:0 0 auto}
+  .mmCode{display:none;margin:0 auto 12px;background:#120e0a;border:1.5px dashed #f2c14e;border-radius:14px;padding:10px}
+  .mmCode .lab{font-size:11px;letter-spacing:2px;color:#cbb894;text-transform:uppercase}
+  .mmCode .num{font-size:38px;font-weight:900;letter-spacing:8px;color:#ffd970;line-height:1.15}
+  .mmStatus{min-height:42px;font-weight:700;font-size:15px;line-height:1.45;margin-bottom:8px}
+  .mmMic{font-size:13px;color:#f2c14e;min-height:18px;margin-bottom:14px;line-height:1.4}
+  .mmCount{font-size:96px;font-weight:900;color:#ffd970;line-height:1;text-shadow:0 8px 34px rgba(242,193,78,.5);display:none;margin:10px 0}
+  .mmCount.pop{animation:mmPop .45s cubic-bezier(.2,1.6,.4,1)}
+  @keyframes mmPop{0%{transform:scale(1.7);opacity:0}100%{transform:scale(1);opacity:1}}
+  #mmCancel{width:100%;padding:14px;font-size:16px}
 </style>
 </head>
 <body>
@@ -237,7 +268,7 @@
     <button class="modeCard cardMetro" id="cardMetroFree">
       <span class="badge">FREE PLAY</span>
       <span class="icon">🏃</span>
-      <span><h2>Metro Dash Free Play</h2><p>Akela bhaago — trainon se bacho, coins looto, jetpack aur hoverboard chalao.</p></span>
+      <span><h2>Metro Dash Free Play</h2><p>Akela bhaago — trainon se bacho, coins looto, jetpack chalao, nayi-nayi jagah dekho.</p></span>
       <span class="go">›</span>
     </button>
     <button class="modeCard cardMetro" id="cardMetroOnline">
@@ -405,6 +436,27 @@
 </div>
 <div id="metroCount"></div>
 <footer>RTF GAMING • RTF PRO LEAGUE — Chess + Pool + Metro Dash</footer>
+<div id="matchOverlay" role="dialog" aria-label="Matchmaking">
+  <div class="mmCard">
+    <div class="mmIcon" id="mmIcon">🌐</div>
+    <h2 class="mmTitle" id="mmTitle">Matchmaking…</h2>
+    <p class="mmSub" id="mmSub">Player dhundh rahe hain</p>
+    <div class="mmRadar" id="mmRadar"><i></i><b></b></div>
+    <div class="mmCount" id="mmCount">3</div>
+    <div class="mmTimer" id="mmTimer">0:00</div>
+    <div class="mmTimerLab">Matchmaking time</div>
+    <div class="mmVs">
+      <div class="mmPlayer" id="mmMe"><div class="ava">🧑</div><div class="nm" id="mmMyName">Tum</div><div class="st2" id="mmMyState">Ready ho rahe ho…</div></div>
+      <div class="mmVsMid">VS</div>
+      <div class="mmPlayer" id="mmOpp"><div class="ava" id="mmOppAva">❓</div><div class="nm" id="mmOppName">Player dhundh rahe hain…</div><div class="st2" id="mmOppState">Wait karo</div></div>
+    </div>
+    <div class="mmCode" id="mmCodeBox"><div class="lab">Room code — dost ko bhejo</div><div class="num" id="mmCode">------</div></div>
+    <div class="mmStatus" id="mmStatus">Match dhundh rahe hain…</div>
+    <div class="mmMic" id="mmMic">🎤 Match milte hi mic khud ON hoga, permission mange to Allow karo.</div>
+    <div class="row"><button id="mmMicBtn">🎤 Mic On/Off</button></div>
+    <button id="mmCancel">✖ Cancel Karo</button>
+  </div>
+</div>
 <div id="promo"><div class="box"><b>Pawn kis me badle?</b><div class="opts" id="promoOpts"></div></div></div>
 
 <script>
@@ -1136,6 +1188,8 @@ function ensureName(){
 let navInGame=false;
 function enterMode(m){
   ensureName();
+  mmClose();
+  if(m==='online')voiceGame='chess';
   mode=m;
   /* Phone/browser back pehle pichle page (lobby) par le jaye, app band na ho */
   if(!navInGame){try{history.pushState({screen:'game',mode:m},'', '#game');}catch(e){}navInGame=true;}
@@ -1165,6 +1219,7 @@ function enterMode(m){
 }
 function backToLobby(){
   navInGame=false;
+  mmClose();
   leaveOnline();
   $('gameWrap').classList.add('hidden');
   $('lobby').classList.remove('hidden');
@@ -1174,12 +1229,18 @@ $('cardOnline').onclick=()=>enterMode('online');
 $('cardAI').onclick=()=>enterMode('ai');
 $('cardOffline').onclick=()=>enterMode('friend');
 $('backBtn').onclick=()=>{if(navInGame){try{history.back();return;}catch(e){}}backToLobby();};
-window.addEventListener('popstate',()=>{if(!$('gameWrap').classList.contains('hidden'))backToLobby();else if(window.__poolBackToLobby&&!$('poolWrap').classList.contains('hidden'))window.__poolBackToLobby();else if(window.__metroBackToLobby&&!$('metroWrap').classList.contains('hidden'))window.__metroBackToLobby();});
+window.addEventListener('popstate',()=>{
+  if(mmOpen)mmCancel();
+  if(!$('metroWrap').classList.contains('hidden')&&window.__metroBackToLobby)window.__metroBackToLobby();
+  else if(!$('poolWrap').classList.contains('hidden')&&window.__poolBackToLobby)window.__poolBackToLobby();
+  else if(!$('gameWrap').classList.contains('hidden'))backToLobby();
+});
 /* APK ka side-back / back button yahi bulata hai: game screen par ho to
    lobby dikhao aur true bolo (app band nahi hoga); lobby par ho to false,
    tab app band ho sakta hai. WebView ki history pushState ko kabhi-kabhi
    nahi dekhti, isliye ye seedha raasta rakha hai. */
 window.__rtfHandleBack=function(){
+  if(mmOpen)mmCancel();
   if($('gameWrap').classList.contains('hidden')&&$('poolWrap').classList.contains('hidden')&&$('metroWrap').classList.contains('hidden'))return false;
   if(!$('metroWrap').classList.contains('hidden')&&window.__metroBackToLobby)window.__metroBackToLobby();
   else if(!$('poolWrap').classList.contains('hidden')&&window.__poolBackToLobby)window.__poolBackToLobby();
@@ -1241,12 +1302,12 @@ function connectOnline(){
     const saved=localStorage.getItem('rtfChessRoom');
     if(saved&&mode==='online')socket.emit('rejoin',{code:saved,token:myToken});
   });
-  socket.on('waiting',d=>setOnlineStatus('⏳ '+d.msg+' Koi aate hi game shuru ho jayega.'));
+  socket.on('waiting',d=>{setOnlineStatus('⏳ '+d.msg+' Koi aate hi game shuru ho jayega.');mmStatus('⏳ '+d.msg+' Match milte hi dost connect ho jayega.');});
   socket.on('roomCreated',d=>{roomCode=d.code;localStorage.setItem('rtfChessRoom',d.code);
-    setOnlineStatus('🏠 Room code: '+d.code+' — ye code dost ko bhejo, wo Join karega. Wait ho raha hai…');});
-  socket.on('joinError',d=>setOnlineStatus('❌ '+d.msg));
+    setOnlineStatus('🏠 Room code: '+d.code+' — ye code dost ko bhejo, wo Join karega. Wait ho raha hai…');mmCode(d.code);});
+  socket.on('joinError',d=>{setOnlineStatus('❌ '+d.msg);mmError(d.msg);});
   socket.on('matched',d=>{
-    roomCode=d.code;myColor=d.color;opponentName=d.opponent||'Dost';onlineStarted=true;
+    roomCode=d.code;myColor=d.color;opponentName=d.opponent||'Dost';onlineStarted=true;voiceGame='chess';
     onlineSoundCode=d.code;
     onlineSoundHistoryLen=(d.state&&d.state.history)?d.state.history.length:0;
     localStorage.setItem('rtfChessRoom',d.code);
@@ -1254,12 +1315,16 @@ function connectOnline(){
     $('rematchBtn').style.display='none';
     setOnlineStatus('✅ Match mil gaya! Dost: '+opponentName+' | Tum '+(myColor==='w'?'⚪ Safed':'⚫ Kaala')+' ho. Mic khud ON ho raha hai, permission mange to Allow karo. Band karna ho to upar MIC dabao.');
     applyServerState(d.state);
+    if(d.rejoined)mmClose();else mmFound(opponentName);
     startRtc(); /* sendrecv peer: sunna auto */
     autoMicOn(); /* game shuru = mic hamesha ON, user khud off kare tabhi band */
+    socket.emit('ready'); /* dono ready = server 3-2-1 countdown dega */
   });
+  socket.on('matchStart',d=>{mmCountdown(d.startAt,()=>setOnlineStatus('🏁 Game shuru! '+(myColor==='w'?'Tumhari chaal hai ⚪':'Dost ki chaal hai, wait karo ⚫')));});
+  socket.on('opponentReady',()=>mmStatus('✅ Dost bhi ready hai — 3-2-1 shuru ho raha hai…'));
   socket.on('gameState',applyServerState);
   socket.on('moveRejected',d=>{setOnlineStatus('❌ '+d.msg);render();});
-  socket.on('opponentLeft',d=>setOnlineStatus('⚠️ '+d.msg));
+  socket.on('opponentLeft',d=>{setOnlineStatus('⚠️ '+d.msg);mmStatus('⚠️ '+d.msg);});
   socket.on('rematchOffer',()=>setOnlineStatus('🔁 Dost phir khelna chahta hai — Phir Khelo dabao.'));
   socket.on('rtc-offer',handleRtcOffer);
   socket.on('rtc-answer',handleRtcAnswer);
@@ -1308,19 +1373,29 @@ const byTimeouts=s.result.includes('timeouts');
   }
 }
 function leaveOnline(){
+  mmClose();
   if(socket)socket.emit('cancelWait');
   onlineStarted=false;roomCode=null;onlineTimer=null;onlineTimeouts={w:0,b:0};updateTimerUI();localStorage.removeItem('rtfChessRoom');
   closeVoice();
 }
-$('findMatch').onclick=()=>{setOnlineStatus('🔍 Match dhundh raha hun…');if(!connectOnline())return;leaveOnlineSoft();socket.emit('findMatch',{name:myName(),token:myToken});};
-$('createRoom').onclick=()=>{setOnlineStatus('🏠 Room ban raha hai…');if(!connectOnline())return;leaveOnlineSoft();socket.emit('createRoom',{name:myName(),token:myToken});};
+function chessMmCancel(){
+  if(onlineStarted&&socket)socket.emit('resign');
+  leaveOnlineSoft();setOnlineStatus('Matchmaking band kar diya. Phir Match Dhundho dabao.');
+}
+function chessMmStart(status){
+  voiceGame='chess';
+  mmStart({game:'chess',icon:'♞',title:'Chess Matchmaking',sub:'♞ Online 1v1 — match milte hi dost connect, mic ON, ready 3-2-1',status:status,onCancel:chessMmCancel});
+}
+$('findMatch').onclick=()=>{setOnlineStatus('🔍 Match dhundh raha hun…');if(!connectOnline())return;leaveOnlineSoft();chessMmStart('🔍 Chess player dhundh rahe hain…');socket.emit('findMatch',{name:myName(),token:myToken});};
+$('createRoom').onclick=()=>{setOnlineStatus('🏠 Room ban raha hai…');if(!connectOnline())return;leaveOnlineSoft();chessMmStart('🏠 Room ban raha hai, code milega…');socket.emit('createRoom',{name:myName(),token:myToken});};
 $('joinRoom').onclick=()=>{const code=$('joinCode').value.trim();
   if(code.length!==6){setOnlineStatus('❌ 6-digit code dalo.');return;}
   setOnlineStatus('🚪 Join ho raha hai…');if(!connectOnline())return;leaveOnlineSoft();
+  chessMmStart('🚪 Dost ke room me join ho rahe hain…');
   socket.emit('joinRoom',{code,name:myName(),token:myToken});};
 function leaveOnlineSoft(){if(onlineStarted)closeVoice();onlineStarted=false;onlineTimer=null;updateTimerUI();if(socket)socket.emit('cancelWait');}
 $('resignBtn').onclick=()=>{if(socket&&onlineStarted)socket.emit('resign');};
-$('rematchBtn').onclick=()=>{if(socket)socket.emit('rematch');setOnlineStatus('🔁 Dost ke haan ka wait hai…');};
+$('rematchBtn').onclick=()=>{if(socket)socket.emit('rematch');setOnlineStatus('🔁 Dost ke haan ka wait hai…');chessMmStart('🔁 Dost ke haan ka wait hai — haan milte hi ready 3-2-1 shuru hoga.');};
 
 /* ---- Mic voice (WebRTC) ----
    Sunna hamesha on, bolna mic se. Trick: audio transceiver hamesha
@@ -1349,10 +1424,11 @@ const rtcSession='s'+Math.random().toString(36).slice(2,10)+Date.now().toString(
 let pc=null,micStream=null,micOn=false,micUserOff=false,makingOffer=false,pendingIce=[],rtcRoom=null;
 let iceCache=null,iceCacheAt=0,rtcRetries=0,remoteTrackLive=false;
 let peerSession=null,pendingOffer=null,pcPromise=null,pcGen=0,voiceGen=0;
+let voiceGame='chess'; /* mic signal sirf isi game ke room me jaye */
 let retryTimer=null,disconnectTimer=null,micBusy=false,remoteTrackId=null;
-function setMicStatus(s){const el=$('micStatus');if(el)el.textContent=s;}
+function setMicStatus(s){const el=$('micStatus');if(el)el.textContent=s;const mm=$('mmMic'),ov=$('matchOverlay');if(mm&&ov&&ov.classList&&ov.classList.contains('open'))mm.textContent=s;}
 function showUnlock(show){const b=$('audioUnlockBtn');if(b)b.style.display=show?'':'none';}
-function emitRtc(ev,data){if(socket)socket.emit(ev,Object.assign({sid:rtcSession},data||{}));}
+function emitRtc(ev,data){if(socket)socket.emit(ev,Object.assign({sid:rtcSession,game:voiceGame},data||{}));}
 async function tryPlayRemote(){
   const a=$('remoteAudio');if(!a||!a.srcObject)return;
   a.muted=false;a.volume=1;
@@ -1664,6 +1740,84 @@ function closeVoice(){
 }
 /* autoplay roka gaya ho to pehle tap par dost ki awaaz chalu kar do */
 document.addEventListener('pointerdown',()=>{const a=$('remoteAudio');if(a&&a.srcObject&&a.paused)tryPlayRemote();},{passive:true});
+
+/* ===== MATCHMAKING PAGE: sab 1v1 online (chess/pool/metro) =====
+   Match Dhundho / Room / Join dabate hi alag page khulta hai, timing
+   chalti hai, match mile to dost connect dikhta hai, phir server ke
+   startAt par ready 3-2-1-GO hokar page band, game shuru. */
+let mmOpen=false,mmTimerIv=null,mmCountIv=null,mmStartedAt=0,mmOnCancel=null,mmGame='';
+function mmFmt(ms){const t=Math.max(0,Math.floor(ms/1000));return Math.floor(t/60)+':'+String(t%60).padStart(2,'0');}
+function mmStart(o){
+  mmGame=o.game||'';mmOnCancel=o.onCancel||null;mmStartedAt=Date.now();mmOpen=true;
+  $('mmIcon').textContent=o.icon||'🌐';
+  $('mmTitle').textContent=o.title||'Matchmaking…';
+  $('mmSub').textContent=o.sub||'Player dhundh rahe hain — match milte hi connect ho jayega';
+  $('mmMyName').textContent=ensureName();
+  $('mmMyState').textContent='Ready ho rahe ho…';
+  $('mmMe').classList.remove('ready');$('mmOpp').classList.remove('ready');
+  $('mmOppAva').textContent='❓';$('mmOppName').textContent='Player dhundh rahe hain…';$('mmOppState').textContent='Wait karo';
+  $('mmCodeBox').style.display=o.code?'block':'none';
+  if(o.code)$('mmCode').textContent=o.code;
+  $('mmCount').style.display='none';$('mmRadar').style.display='';
+  $('mmTimer').textContent='0:00';
+  $('mmCancel').textContent='✖ Cancel Karo';
+  $('mmMic').textContent='🎤 Match milte hi mic khud ON hoga, permission mange to Allow karo.';
+  mmStatus(o.status||'Match dhundh rahe hain…');
+  $('matchOverlay').classList.add('open');
+  if(mmTimerIv)clearInterval(mmTimerIv);
+  mmTimerIv=setInterval(()=>{if(mmOpen)$('mmTimer').textContent=mmFmt(Date.now()-mmStartedAt);},250);
+}
+function mmStatus(t){if(mmOpen)$('mmStatus').textContent=t;}
+function mmCode(code){if(!mmOpen)return;$('mmCodeBox').style.display='block';$('mmCode').textContent=code;
+  mmStatus('🏠 Room ban gaya! Ye code dost ko bhejo — dost join karte hi match connect ho jayega.');}
+function mmFound(opponent){
+  if(!mmOpen)return;
+  $('mmOppAva').textContent='👤';$('mmOppName').textContent=opponent||'Dost';
+  $('mmOppState').textContent='Connect ho gaya ✓';$('mmOpp').classList.add('ready');
+  $('mmMyState').textContent='Ready ✓';$('mmMe').classList.add('ready');
+  $('mmCancel').textContent='✖ Game Chhodo';
+  mmStatus('✅ Match mil gaya! '+(opponent||'Dost')+' connect ho gaya. Mic ON ho raha hai — ready 3-2-1 ke baad game shuru!');
+  playMoveSound('check',false);
+}
+function mmCountdown(startAt,onDone){
+  if(!mmOpen){if(onDone)onDone();return;}
+  if(mmTimerIv){clearInterval(mmTimerIv);mmTimerIv=null;}
+  $('mmRadar').style.display='none';
+  const cnt=$('mmCount');cnt.style.display='block';
+  mmStatus('🏁 Ready ho jao…');
+  let last=null;
+  const tick=()=>{
+    const left=startAt-Date.now();
+    const n=left>0?Math.ceil(left/1000):0;
+    if(n!==last){last=n;cnt.textContent=n>0?n:'GO! 🎉';
+      cnt.classList.remove('pop');void cnt.offsetWidth;cnt.classList.add('pop');
+      playMoveSound(n>0?'move':'checkmate',false);}
+    if(left<=-650){if(mmCountIv){clearInterval(mmCountIv);mmCountIv=null;}
+      mmClose();if(onDone)onDone();}
+  };
+  tick();
+  if(mmCountIv)clearInterval(mmCountIv);
+  mmCountIv=setInterval(tick,90);
+}
+function mmError(t){
+  if(!mmOpen)return;
+  if(mmTimerIv){clearInterval(mmTimerIv);mmTimerIv=null;}
+  $('mmRadar').style.display='none';
+  $('mmOppName').textContent='Match nahi mila';$('mmOppState').textContent='Phir try karo';
+  mmStatus('❌ '+t);
+  $('mmCancel').textContent='Band Karo';
+}
+function mmClose(){
+  mmOpen=false;mmOnCancel=null;
+  if(mmTimerIv){clearInterval(mmTimerIv);mmTimerIv=null;}
+  if(mmCountIv){clearInterval(mmCountIv);mmCountIv=null;}
+  $('matchOverlay').classList.remove('open');
+}
+function mmCancel(){
+  const cb=mmOnCancel;mmClose();if(cb)cb();
+}
+$('mmCancel').onclick=()=>mmCancel();
+$('mmMicBtn').onclick=()=>{const b=$('micBtn');if(b&&b.onclick)b.onclick();};
 
 /* ===== START: splash -> lobby, offline cache ===== */
 try{history.replaceState({screen:'lobby'},'',location.pathname+location.search);}catch(e){}
@@ -2043,7 +2197,10 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 
   function enterPool(m, friendFirst) {
     ensureName();
+    mmClose();
+    if (m === 'online') voiceGame = 'pool';
     leaveOnline(); /* chess room/voice saaf */
+    if (socket) { socket.emit('metroCancelWait'); }
     poolMode = m; mode = m === 'ai' ? 'pool-ai' : 'pool-online';
     if (!navInGame) { try { history.pushState({ screen: 'game', mode: 'pool-' + m }, '', '#pool'); } catch (e) {} navInGame = true; }
     $('lobby').classList.add('hidden');
@@ -2067,6 +2224,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
   }
   window.__poolBackToLobby = function () {
     navInGame = false;
+    mmClose();
     if (socket) socket.emit('poolCancelWait');
     poolStarted = false; onlineStarted = false;
     try { localStorage.removeItem('rtfPoolRoom'); } catch (e) {}
@@ -2435,15 +2593,16 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       const saved = localStorage.getItem('rtfPoolRoom');
       if (saved && poolMode === 'online') socket.emit('poolRejoin', { code: saved, token: myToken });
     });
-    socket.on('poolWaiting', d => setPoolOnlineStatus('⏳ ' + d.msg));
+    socket.on('poolWaiting', d => { setPoolOnlineStatus('⏳ ' + d.msg); mmStatus('⏳ ' + d.msg + ' Match milte hi dost connect ho jayega.'); });
     socket.on('poolRoomCreated', d => {
       try { localStorage.setItem('rtfPoolRoom', d.code); } catch (e) {}
       setPoolOnlineStatus('🏠 Pool room code: ' + d.code + ' — dost ko bhejo, wo Join karega. Wait ho raha hai…');
+      mmCode(d.code);
     });
-    socket.on('poolJoinError', d => setPoolOnlineStatus('❌ ' + d.msg));
+    socket.on('poolJoinError', d => { setPoolOnlineStatus('❌ ' + d.msg); mmError(d.msg); });
     socket.on('poolMatched', d => {
       poolSeat = d.seat; poolOpponent = d.opponent || 'Dost'; poolStarted = true;
-      onlineStarted = true;               /* mic system ke liye */
+      onlineStarted = true; voiceGame = 'pool'; /* mic system ke liye */
       myColor = d.seat === 0 ? 'w' : 'b'; /* pehla player offer bhejta hai */
       try { localStorage.setItem('rtfPoolRoom', d.code); } catch (e) {}
       $('poolRematch').style.display = 'none';
@@ -2452,8 +2611,12 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
         (poolSeat === 0 ? 'Pehla break tumhara hai.' : 'Pehla break dost ka hai.') +
         ' Mic khud ON ho raha hai, Allow mange to Allow karo.');
       draw(); updatePoolUI();
+      if (d.rejoined) mmClose(); else mmFound(poolOpponent);
       startRtc(); autoMicOn(); syncTopBtns();
+      socket.emit('poolReady'); /* dono ready = 3-2-1 countdown */
     });
+    socket.on('poolMatchStart', d => { mmCountdown(d.startAt, () => setPoolOnlineStatus('🏁 Game shuru! ' + (poolSeat === 0 ? 'Pehla break tumhara hai 🎱' : 'Pehla break dost ka hai, wait karo'))); });
+    socket.on('poolOpponentReady', () => mmStatus('✅ Dost bhi ready hai — 3-2-1 shuru ho raha hai…'));
     socket.on('poolShot', d => {
       const res = P.shoot(d.before, d.by, d.angle, d.power, d.cuePos);
       if (res.ok) animateShot({ frames: res.frames, events: res.events, pocketed: d.pocketed, state: d.state.state }, () => {
@@ -2466,7 +2629,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       if (d.over) { $('poolRematch').style.display = ''; setPoolOnlineStatus('Game khatm. Phir Khelo dabao to naya game.'); }
     });
     socket.on('poolRejected', d => setPoolOnlineStatus('❌ ' + d.msg));
-    socket.on('poolOpponentLeft', d => setPoolOnlineStatus('⚠️ ' + d.msg));
+    socket.on('poolOpponentLeft', d => { setPoolOnlineStatus('⚠️ ' + d.msg); mmStatus('⚠️ ' + d.msg); });
     socket.on('poolRematchOffer', () => setPoolOnlineStatus('🔁 Dost phir khelna chahta hai — Phir Khelo dabao.'));
     return true;
   }
@@ -2475,17 +2638,26 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
     poolStarted = false; onlineStarted = false;
     if (socket) socket.emit('poolCancelWait');
   }
-  $('poolFind').onclick = () => { if (!connectPool()) return; poolLeaveSoft(); setPoolOnlineStatus('🔍 Pool match dhundh raha hun…'); socket.emit('poolFindMatch', { name: ensureName(), token: myToken }); };
-  $('poolCreate').onclick = () => { if (!connectPool()) return; poolLeaveSoft(); setPoolOnlineStatus('🏠 Pool room ban raha hai…'); socket.emit('poolCreateRoom', { name: ensureName(), token: myToken }); };
+  function poolMmCancel() {
+    if (poolStarted && socket) socket.emit('poolResign');
+    poolLeaveSoft(); setPoolOnlineStatus('Matchmaking band kar diya. Phir Match Dhundho dabao.');
+  }
+  function poolMmStart(status) {
+    voiceGame = 'pool';
+    mmStart({ game: 'pool', icon: '🎱', title: 'Pool Matchmaking', sub: '🎱 Online 8-Ball — match milte hi dost connect, mic ON, ready 3-2-1', status: status, onCancel: poolMmCancel });
+  }
+  $('poolFind').onclick = () => { if (!connectPool()) return; poolLeaveSoft(); setPoolOnlineStatus('🔍 Pool match dhundh raha hun…'); poolMmStart('🔍 Pool player dhundh rahe hain…'); socket.emit('poolFindMatch', { name: ensureName(), token: myToken }); };
+  $('poolCreate').onclick = () => { if (!connectPool()) return; poolLeaveSoft(); setPoolOnlineStatus('🏠 Pool room ban raha hai…'); poolMmStart('🏠 Room ban raha hai, code milega…'); socket.emit('poolCreateRoom', { name: ensureName(), token: myToken }); };
   $('poolJoin').onclick = () => {
     const code = $('poolJoinCode').value.trim();
     if (code.length !== 6) { setPoolOnlineStatus('❌ 6-digit code dalo.'); return; }
     if (!connectPool()) return; poolLeaveSoft();
     setPoolOnlineStatus('🚪 Pool room join ho raha hai…');
+    poolMmStart('🚪 Dost ke pool room me join ho rahe hain…');
     socket.emit('poolJoinRoom', { code, name: ensureName(), token: myToken });
   };
   $('poolResign').onclick = () => { if (socket && poolStarted) socket.emit('poolResign'); };
-  $('poolRematch').onclick = () => { if (socket) socket.emit('poolRematch'); setPoolOnlineStatus('🔁 Dost ke haan ka wait hai…'); };
+  $('poolRematch').onclick = () => { if (socket) socket.emit('poolRematch'); setPoolOnlineStatus('🔁 Dost ke haan ka wait hai…'); poolMmStart('🔁 Dost ke haan ka wait hai — haan milte hi ready 3-2-1 shuru hoga.'); };
 
   draw();
 })();
@@ -2517,7 +2689,11 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       }
       cb();
     };
-    if (!f.getAttribute('src')) f.setAttribute('src', 'metro.html');
+    if (!f.getAttribute('data-loaded')) {
+      f.setAttribute('data-loaded', '1');
+      try { f.contentWindow.location.replace('metro.html'); }
+      catch (e) { f.setAttribute('src', 'metro.html'); }
+    }
     else if (f.contentWindow && f.contentWindow.document && f.contentWindow.document.readyState === 'complete') f.onload();
   }
 
@@ -2527,6 +2703,8 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
 
   function enterMetro(m, friendFirst) {
     ensureName();
+    mmClose();
+    if (m === 'online') voiceGame = 'metro';
     leaveOnline(); /* chess room/voice saaf */
     if (socket) socket.emit('poolCancelWait');
     metroMode = m; mode = m === 'free' ? 'metro-free' : 'metro-online';
@@ -2556,6 +2734,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
   }
   window.__metroBackToLobby = function () {
     navInGame = false;
+    mmClose();
     if (socket) socket.emit('metroCancelWait');
     metroStarted = false; onlineStarted = false; myFinished = false;
     stopProgress();
@@ -2568,8 +2747,9 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
     refreshNameUI(); window.scrollTo(0, 0);
   };
   $('metroBackBtn').onclick = () => {
-    if (navInGame) { try { history.back(); return; } catch (e) {} }
+    /* Seedha lobby — history.back() iframe ki entry kha jata tha */
     window.__metroBackToLobby();
+    try { history.replaceState({ screen: 'lobby' }, '', location.pathname + location.search); } catch (e) {}
   };
 
   /* Mic button chess wala hi hai, metro wala use dabata hai */
@@ -2614,15 +2794,16 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       const saved = localStorage.getItem('rtfMetroRoom');
       if (saved && metroMode === 'online') socket.emit('metroRejoin', { code: saved, token: myToken });
     });
-    socket.on('metroWaiting', d => setMetroStatus('⏳ ' + d.msg));
+    socket.on('metroWaiting', d => { setMetroStatus('⏳ ' + d.msg); mmStatus('⏳ ' + d.msg + ' Match milte hi dost connect ho jayega.'); });
     socket.on('metroRoomCreated', d => {
       try { localStorage.setItem('rtfMetroRoom', d.code); } catch (e) {}
       setMetroStatus('🏠 Metro room code: ' + d.code + ' — dost ko bhejo, wo Join karega. Wait ho raha hai…');
+      mmCode(d.code);
     });
-    socket.on('metroJoinError', d => setMetroStatus('❌ ' + d.msg));
+    socket.on('metroJoinError', d => { setMetroStatus('❌ ' + d.msg); mmError(d.msg); });
     socket.on('metroMatched', d => {
       metroSeat = d.seat; metroOpponent = d.opponent || 'Dost'; metroStarted = true; myFinished = false;
-      onlineStarted = true;               /* mic system ke liye */
+      onlineStarted = true; voiceGame = 'metro'; /* mic system ke liye */
       myColor = d.seat === 0 ? 'w' : 'b'; /* pehla player offer bhejta hai */
       roomCode = 'metro:' + d.code;
       try { localStorage.setItem('rtfMetroRoom', d.code); } catch (e) {}
@@ -2630,6 +2811,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       $('metroResult').style.display = 'none';
       setMetroStatus('✅ Race match mil gaya! Dost: ' + metroOpponent + ' | Countdown ke baad dono ek saath bhaagenge. Mic khud ON ho raha hai, Allow mange to Allow karo.');
       updateMetroBar(0, 0, 0, 0);
+      if (d.rejoined) mmClose(); else mmFound(metroOpponent);
       ensureFrame(() => { const b = metroBridge(); if (b) b.setVersus(true); socket.emit('metroReady'); });
       startRtc(); autoMicOn(); syncMetroBtns();
     });
@@ -2639,22 +2821,28 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       $('metroRematch').style.display = 'none';
       const delay = Math.max(0, d.startAt - Date.now());
       raceEndAt = Date.now() + delay + (d.raceMs || 180000);
-      const cnt = $('metroCount');
-      cnt.style.display = 'flex';
-      let n = Math.ceil(delay / 1000);
-      cnt.textContent = n > 0 ? n : 'GO!';
-      const iv = setInterval(() => {
-        n--;
-        if (n > 0) cnt.textContent = n;
-        else {
-          clearInterval(iv);
-          cnt.textContent = 'GO! 🏃';
-          setTimeout(() => { cnt.style.display = 'none'; }, 600);
-          ensureFrame(() => { const b = metroBridge(); if (b) b.startVersus(d.seed); });
-          setMetroStatus('🏃 Race shuru! Zyada se zyada coin looto — jiske zyada coin, wahi jeeta.');
-          startProgress();
-        }
-      }, 1000);
+      const goRace = () => {
+        ensureFrame(() => { const b = metroBridge(); if (b) b.startVersus(d.seed); });
+        setMetroStatus('🏃 Race shuru! Zyada se zyada coin looto — jiske zyada coin, wahi jeeta.');
+        startProgress();
+      };
+      if (mmOpen) mmCountdown(d.startAt, goRace);
+      else {
+        const cnt = $('metroCount');
+        cnt.style.display = 'flex';
+        let n = Math.ceil(delay / 1000);
+        cnt.textContent = n > 0 ? n : 'GO!';
+        const iv = setInterval(() => {
+          n--;
+          if (n > 0) cnt.textContent = n;
+          else {
+            clearInterval(iv);
+            cnt.textContent = 'GO! 🏃';
+            setTimeout(() => { cnt.style.display = 'none'; }, 600);
+            goRace();
+          }
+        }, 1000);
+      }
     });
     socket.on('metroOpponent', d => {
       $('metroOpp').textContent = '👤 ' + metroOpponent + ': 🪙 ' + d.coins + ' coin (score ' + d.score + ')' + (d.finished ? ' 💥' : '');
@@ -2671,7 +2859,7 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
       $('metroRematch').style.display = '';
       playMoveSound(d.winner === metroSeat ? 'checkmate' : 'move', false);
     });
-    socket.on('metroOpponentLeft', d => setMetroStatus('⚠️ ' + d.msg));
+    socket.on('metroOpponentLeft', d => { setMetroStatus('⚠️ ' + d.msg); mmStatus('⚠️ ' + d.msg); });
     socket.on('metroRematchOffer', () => setMetroStatus('🔁 Dost phir race karna chahta hai — Phir Race Karo dabao.'));
     return true;
   }
@@ -2680,16 +2868,24 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){
     metroStarted = false; onlineStarted = false; myFinished = false; stopProgress();
     if (socket) socket.emit('metroCancelWait');
   }
-  $('metroFind').onclick = () => { if (!connectMetro()) return; metroLeaveSoft(); setMetroStatus('🔍 Metro match dhundh raha hun…'); socket.emit('metroFindMatch', { name: ensureName(), token: myToken }); };
-  $('metroCreate').onclick = () => { if (!connectMetro()) return; metroLeaveSoft(); setMetroStatus('🏠 Metro room ban raha hai…'); socket.emit('metroCreateRoom', { name: ensureName(), token: myToken }); };
+  function metroMmCancel() {
+    metroLeaveSoft(); setMetroStatus('Matchmaking band kar diya. Phir Match Dhundho dabao.');
+  }
+  function metroMmStart(status) {
+    voiceGame = 'metro';
+    mmStart({ game: 'metro', icon: '🏃', title: 'Metro Matchmaking', sub: '🏃 1v1 Race — match milte hi dost connect, mic ON, ready 3-2-1', status: status, onCancel: metroMmCancel });
+  }
+  $('metroFind').onclick = () => { if (!connectMetro()) return; metroLeaveSoft(); setMetroStatus('🔍 Metro match dhundh raha hun…'); metroMmStart('🔍 Metro player dhundh rahe hain…'); socket.emit('metroFindMatch', { name: ensureName(), token: myToken }); };
+  $('metroCreate').onclick = () => { if (!connectMetro()) return; metroLeaveSoft(); setMetroStatus('🏠 Metro room ban raha hai…'); metroMmStart('🏠 Room ban raha hai, code milega…'); socket.emit('metroCreateRoom', { name: ensureName(), token: myToken }); };
   $('metroJoin').onclick = () => {
     const code = $('metroJoinCode').value.trim();
     if (code.length !== 6) { setMetroStatus('❌ 6-digit code dalo.'); return; }
     if (!connectMetro()) return; metroLeaveSoft();
     setMetroStatus('🚪 Metro room join ho raha hai…');
+    metroMmStart('🚪 Dost ke metro room me join ho rahe hain…');
     socket.emit('metroJoinRoom', { code, name: ensureName(), token: myToken });
   };
-  $('metroRematch').onclick = () => { if (socket) socket.emit('metroRematch'); setMetroStatus('🔁 Dost ke haan ka wait hai…'); };
+  $('metroRematch').onclick = () => { if (socket) socket.emit('metroRematch'); setMetroStatus('🔁 Dost ke haan ka wait hai…'); metroMmStart('🔁 Dost ke haan ka wait hai — haan milte hi ready 3-2-1 shuru hoga.'); };
 })();
 </script>
 </body>

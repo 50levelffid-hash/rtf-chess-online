@@ -11,7 +11,7 @@ const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
 app.use(express.static(__dirname + '/public'));
 app.get('/health', (req, res) => res.json({
-  status: 'ok', app: 'rtf-pro-league', version: 14, games: ['chess','pool','metro'], moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
+  status: 'ok', app: 'rtf-pro-league', version: 15, games: ['chess','pool','metro'], moveTimerMs: MOVE_TIMER_MS, timeoutLimit: TIMEOUT_LIMIT,
   rooms: rooms.size, waiting: waiting ? 1 : 0
 }));
 /* Mic awaaz ke ICE server. Mobile network (CGNAT) par bina TURN relay
@@ -56,6 +56,12 @@ const MOVE_TIMER_MS = Math.max(250, parseInt(process.env.MOVE_TIMER_MS, 10) || 6
 /* Ek match me kul 4 timeout = haar. Ginti server par rehti hai,
    refresh/rejoin se nahi mit ti, rematch par zero ho jati hai. */
 const TIMEOUT_LIMIT = 4;
+/* Match milne ke baad ready 3-2-1 countdown. Dono client ready bhejte
+   hain, phir server ek hi startAt deta hai — chess ka 60s timer
+   countdown ke BAAD shuru hota hai, pehle nahi. Purana client ready
+   na bheje to fallback se game atakega nahi. */
+const MATCH_COUNTDOWN_MS = Math.max(0, parseInt(process.env.MATCH_COUNTDOWN_MS, 10) || 3200);
+const READY_FALLBACK_MS = Math.max(MATCH_COUNTDOWN_MS + 500, parseInt(process.env.READY_FALLBACK_MS, 10) || 7000);
 
 function toFEN(st) {
   let rows = [];
@@ -88,7 +94,8 @@ function makeRoom() {
     players: { w: null, b: null },   // {id, name, token, connected, timer}
     started: false, over: false, result: null, lastMove: null, rematch: {},
     turnDeadline: null, turnTimer: null, turnSeq: 0, lastAutoMove: null,
-    timeouts: { w: 0, b: 0 }
+    timeouts: { w: 0, b: 0 },
+    ready: { w: false, b: false }, begun: false, beginAt: 0, beginTimers: []
   };
   room.posCounts[posKey(room.state)] = 1;
   rooms.set(room.code, room);
@@ -183,10 +190,34 @@ function onTurnTimeout(room, seq) {
   }
   applyMove(room, m, true);
 }
+function clearBeginTimers(room) {
+  (room.beginTimers || []).forEach(t => clearTimeout(t));
+  room.beginTimers = [];
+}
+function beginChess(room) {
+  if (room.begun || room.over || !room.started) return;
+  room.begun = true;
+  clearBeginTimers(room);
+  room.beginAt = Date.now() + MATCH_COUNTDOWN_MS;
+  io.to(room.code).emit('matchStart', { game: 'chess', startAt: room.beginAt, serverNow: Date.now() });
+  const t = setTimeout(() => {
+    if (room.over || !rooms.has(room.code)) return;
+    startTurnTimer(room);           // countdown khatm, safed ka 60 second ab shuru
+    io.to(room.code).emit('gameState', payload(room));
+  }, MATCH_COUNTDOWN_MS);
+  if (t.unref) t.unref();
+  room.beginTimers.push(t);
+}
+function armReadyFallback(room, beginFn) {
+  const t = setTimeout(() => beginFn(room), READY_FALLBACK_MS);
+  if (t.unref) t.unref();
+  room.beginTimers.push(t);
+}
 function startIfReady(room) {
   if (!room.players.w || !room.players.b || room.started) return;
   room.started = true;
-  startTurnTimer(room);             // safed ka pehla 60 second
+  room.begun = false; room.beginAt = 0; room.ready = { w: false, b: false };
+  armReadyFallback(room, beginChess);
   for (const c of ['w', 'b']) {
     const p = room.players[c];
     io.to(p.id).emit('matched', {
@@ -233,7 +264,7 @@ function makePoolRoom() {
   let code;
   do { code = String(Math.floor(100000 + Math.random() * 900000)); }
   while (poolRooms.has(code) || rooms.has(code));
-  const room = { code, state: Pool.newGame(), players: [null, null], started: false, rematch: [false, false] };
+  const room = { code, state: Pool.newGame(), players: [null, null], started: false, rematch: [false, false], ready: [false, false], begun: false, beginAt: 0, beginTimers: [] };
   poolRooms.set(code, room);
   return room;
 }
@@ -246,9 +277,24 @@ function poolJoinSeat(socket, room, seat, name, token) {
   socket.join('pool:' + room.code);
   socket.data.poolRoom = room.code; socket.data.poolSeat = seat;
 }
+function beginPool(room) {
+  if (room.begun || room.state.over || !room.started) return;
+  room.begun = true;
+  clearBeginTimers(room);
+  room.beginAt = Date.now() + MATCH_COUNTDOWN_MS;
+  io.to('pool:' + room.code).emit('poolMatchStart', { game: 'pool', startAt: room.beginAt, serverNow: Date.now() });
+  const t = setTimeout(() => {
+    if (!poolRooms.has(room.code)) return;
+    io.to('pool:' + room.code).emit('poolState', poolPayload(room));
+  }, MATCH_COUNTDOWN_MS);
+  if (t.unref) t.unref();
+  room.beginTimers.push(t);
+}
 function poolStartIfReady(room) {
   if (!room.players[0] || !room.players[1] || room.started) return;
   room.started = true;
+  room.begun = false; room.beginAt = 0; room.ready = [false, false];
+  armReadyFallback(room, beginPool);
   for (let i = 0; i < 2; i++) {
     io.to(room.players[i].id).emit('poolMatched', {
       code: room.code, seat: i, opponent: room.players[1 - i].name, state: poolPayload(room)
@@ -312,9 +358,9 @@ function metroBeginRace(room) {
   room.seed = (Math.random() * 4294967296) >>> 0;
   for (const p of room.players) { p.score = 0; p.distance = 0; p.coins = 0; p.finished = false; }
   if (room.raceTimer) clearTimeout(room.raceTimer);
-  const startAt = Date.now() + 3500;
+  const startAt = Date.now() + MATCH_COUNTDOWN_MS;
   io.to('metro:' + room.code).emit('metroStart', { startAt, seed: room.seed, raceMs: METRO_RACE_MS, serverNow: Date.now() });
-  room.raceTimer = setTimeout(() => metroFinish(room), 3500 + METRO_RACE_MS);
+  room.raceTimer = setTimeout(() => metroFinish(room), MATCH_COUNTDOWN_MS + METRO_RACE_MS);
   if (room.raceTimer.unref) room.raceTimer.unref();
 }
 function metroFinish(room) {
@@ -330,9 +376,34 @@ function metroFinish(room) {
 }
 function metroLeaveQueue(socket) { if (metroWaiting && metroWaiting.socket.id === socket.id) metroWaiting = null; }
 
+/* Ek socket ek time par ek hi game me rahe. Pehle chess khel kar metro
+   me aane par purana chess room socket.data me reh jata tha aur mic
+   signaling wahi purane room me chala jata tha — metro me awaaz isiliye
+   nahi hoti thi. Naya game join karte hi baki game ke seat saaf. */
+function clearOtherGameSeats(socket, keep) {
+  if (keep !== 'chess' && socket.data.room) {
+    const r = rooms.get(socket.data.room);
+    if (r && r.started && !r.over) io.to(r.code).emit('opponentLeft', { msg: 'Dost dusre game me chala gaya.' });
+    socket.leave(socket.data.room); socket.data.room = null; socket.data.color = null;
+  }
+  if (keep !== 'pool' && socket.data.poolRoom) {
+    const r = poolRooms.get(socket.data.poolRoom);
+    if (r && r.started && !r.state.over) io.to('pool:' + r.code).emit('poolOpponentLeft', { msg: 'Dost dusre game me chala gaya.' });
+    socket.leave('pool:' + socket.data.poolRoom); socket.data.poolRoom = null; socket.data.poolSeat = null;
+  }
+  if (keep !== 'metro' && socket.data.metroRoom) {
+    const r = metroRooms.get(socket.data.metroRoom);
+    if (r && r.started && !r.over) io.to('metro:' + r.code).emit('metroOpponentLeft', { msg: 'Dost dusre game me chala gaya.' });
+    socket.leave('metro:' + socket.data.metroRoom); socket.data.metroRoom = null; socket.data.metroSeat = null;
+  }
+  if (keep !== 'chess') leaveQueue(socket);
+  if (keep !== 'pool') poolLeaveQueue(socket);
+  if (keep !== 'metro') metroLeaveQueue(socket);
+}
+
 io.on('connection', socket => {
   socket.on('findMatch', ({ name, token } = {}) => {
-    leaveQueue(socket);
+    clearOtherGameSeats(socket, 'chess'); leaveQueue(socket);
     if (waiting && waiting.socket.connected && waiting.socket.id !== socket.id) {
       const other = waiting; waiting = null;
       const room = makeRoom();
@@ -347,14 +418,14 @@ io.on('connection', socket => {
   });
 
   socket.on('createRoom', ({ name, token } = {}) => {
-    leaveQueue(socket);
+    clearOtherGameSeats(socket, 'chess'); leaveQueue(socket);
     const room = makeRoom();
     joinSeat(socket, room, 'w', name, token);
     socket.emit('roomCreated', { code: room.code });
   });
 
   socket.on('joinRoom', ({ code, name, token } = {}) => {
-    leaveQueue(socket);
+    clearOtherGameSeats(socket, 'chess'); leaveQueue(socket);
     const room = rooms.get(String(code || '').trim());
     if (!room) return socket.emit('joinError', { msg: 'Room nahi mila. Code check karo.' });
     if (room.players.b) return socket.emit('joinError', { msg: 'Room full hai, game chal raha hai.' });
@@ -387,10 +458,21 @@ io.on('connection', socket => {
     }
   });
 
+  socket.on('ready', () => {
+    const room = rooms.get(socket.data.room || '');
+    if (!room || !room.started || room.over) return;
+    const color = seatOf(room, socket);
+    if (!color) return;
+    room.ready[color] = true;
+    io.to(room.code).emit('opponentReady', { by: color });
+    if (room.ready.w && room.ready.b) beginChess(room);
+  });
+
   socket.on('move', ({ from, to, promo } = {}) => {
     const room = rooms.get(socket.data.room || '');
     if (!room || !room.started || room.over) return;
     const color = seatOf(room, socket);
+    if (!room.begun || Date.now() < room.beginAt) return socket.emit('moveRejected', { msg: 'Ready 3-2-1 countdown chal raha hai…' });
     if (!color || room.state.turn !== color) return socket.emit('moveRejected', { msg: 'Abhi tumhari chaal nahi hai.' });
     const legal = C.legalMoves(room.state);
     const m = legal.find(x => x.from === from && x.to === to &&
@@ -422,7 +504,8 @@ io.on('connection', socket => {
       room.over = false; room.result = null; room.lastMove = null; room.rematch = {};
       room.lastAutoMove = null;
       room.timeouts = { w: 0, b: 0 };   // rematch par ginti zero
-      startTurnTimer(room);         // naye game me safed ka 60 second
+      room.begun = false; room.beginAt = 0; room.ready = { w: false, b: false };
+      armReadyFallback(room, beginChess); // ready 3-2-1 ke baad timer shuru
       for (const c of ['w', 'b']) {
         const p = room.players[c];
         const s = io.sockets.sockets.get(p.id);
@@ -435,7 +518,7 @@ io.on('connection', socket => {
 
   /* ---- Pool online / dost room ---- */
   socket.on('poolFindMatch', ({ name, token } = {}) => {
-    poolLeaveQueue(socket);
+    clearOtherGameSeats(socket, 'pool'); poolLeaveQueue(socket);
     if (poolWaiting && poolWaiting.socket.connected && poolWaiting.socket.id !== socket.id) {
       const other = poolWaiting; poolWaiting = null;
       const room = makePoolRoom();
@@ -449,13 +532,13 @@ io.on('connection', socket => {
     }
   });
   socket.on('poolCreateRoom', ({ name, token } = {}) => {
-    poolLeaveQueue(socket);
+    clearOtherGameSeats(socket, 'pool'); poolLeaveQueue(socket);
     const room = makePoolRoom();
     poolJoinSeat(socket, room, 0, name, token);
     socket.emit('poolRoomCreated', { code: room.code });
   });
   socket.on('poolJoinRoom', ({ code, name, token } = {}) => {
-    poolLeaveQueue(socket);
+    clearOtherGameSeats(socket, 'pool'); poolLeaveQueue(socket);
     const room = poolRooms.get(String(code || '').trim());
     if (!room) return socket.emit('poolJoinError', { msg: 'Pool room nahi mila. Code check karo.' });
     if (room.players[1]) return socket.emit('poolJoinError', { msg: 'Pool room full hai.' });
@@ -482,10 +565,20 @@ io.on('connection', socket => {
       }
     }
   });
+  socket.on('poolReady', () => {
+    const room = poolRooms.get(socket.data.poolRoom || '');
+    if (!room || !room.started || room.state.over) return;
+    const seat = poolSeatOf(room, socket);
+    if (seat < 0) return;
+    room.ready[seat] = true;
+    io.to('pool:' + room.code).emit('poolOpponentReady', { by: seat });
+    if (room.ready[0] && room.ready[1]) beginPool(room);
+  });
   socket.on('poolShoot', ({ angle, power, cuePos } = {}) => {
     const room = poolRooms.get(socket.data.poolRoom || '');
     if (!room || !room.started || room.state.over) return;
     const seat = poolSeatOf(room, socket);
+    if (!room.begun || Date.now() < room.beginAt) return socket.emit('poolRejected', { msg: 'Ready 3-2-1 countdown chal raha hai…' });
     if (seat < 0 || room.state.turn !== seat) return socket.emit('poolRejected', { msg: 'Abhi tumhari baari nahi hai.' });
     const before = Pool.clone(room.state);
     const res = Pool.shoot(room.state, seat, Number(angle), Number(power), cuePos);
@@ -515,6 +608,8 @@ io.on('connection', socket => {
     if (room.rematch[0] && room.rematch[1]) {
       room.players.reverse();
       room.state = Pool.newGame(); room.rematch = [false, false];
+      room.begun = false; room.beginAt = 0; room.ready = [false, false];
+      armReadyFallback(room, beginPool);
       for (let i = 0; i < 2; i++) {
         const s2 = io.sockets.sockets.get(room.players[i].id);
         if (s2) s2.data.poolSeat = i;
@@ -528,7 +623,7 @@ io.on('connection', socket => {
 
   /* ---- Metro Dash online / dost room ---- */
   socket.on('metroFindMatch', ({ name, token } = {}) => {
-    metroLeaveQueue(socket);
+    clearOtherGameSeats(socket, 'metro'); metroLeaveQueue(socket);
     if (metroWaiting && metroWaiting.socket.connected && metroWaiting.socket.id !== socket.id) {
       const other = metroWaiting; metroWaiting = null;
       const room = makeMetroRoom();
@@ -542,13 +637,13 @@ io.on('connection', socket => {
     }
   });
   socket.on('metroCreateRoom', ({ name, token } = {}) => {
-    metroLeaveQueue(socket);
+    clearOtherGameSeats(socket, 'metro'); metroLeaveQueue(socket);
     const room = makeMetroRoom();
     metroJoinSeat(socket, room, 0, name, token);
     socket.emit('metroRoomCreated', { code: room.code });
   });
   socket.on('metroJoinRoom', ({ code, name, token } = {}) => {
-    metroLeaveQueue(socket);
+    clearOtherGameSeats(socket, 'metro'); metroLeaveQueue(socket);
     const room = metroRooms.get(String(code || '').trim());
     if (!room) return socket.emit('metroJoinError', { msg: 'Metro room nahi mila. Code check karo.' });
     if (room.players[1]) return socket.emit('metroJoinError', { msg: 'Metro room full hai.' });
@@ -613,12 +708,28 @@ io.on('connection', socket => {
   // WebRTC mic signaling — sirf usi room ke dusre player ko
   for (const ev of ['rtc-offer', 'rtc-answer', 'rtc-ice', 'rtc-ready', 'rtc-restart', 'rtc-bye']) {
     socket.on(ev, data => {
-      const room = rooms.get(socket.data.room || '');
-      if (room && seatOf(room, socket)) { socket.to(room.code).emit(ev, data || {}); return; }
-      const proom = poolRooms.get(socket.data.poolRoom || '');
-      if (proom && poolSeatOf(proom, socket) >= 0) { socket.to('pool:' + proom.code).emit(ev, data || {}); return; }
-      const mroom = metroRooms.get(socket.data.metroRoom || '');
-      if (mroom && metroSeatOf(mroom, socket) >= 0) socket.to('metro:' + mroom.code).emit(ev, data || {});
+      /* Client game tag bhejta hai — signal sirf usi game ke room me
+         jaye, purane game ke room me kabhi nahi (metro mic bug). */
+      const game = data && data.game;
+      if (game === 'metro' || (!game && socket.data.metroRoom && !socket.data.room && !socket.data.poolRoom)) {
+        const mroom = metroRooms.get(socket.data.metroRoom || '');
+        if (mroom && metroSeatOf(mroom, socket) >= 0) socket.to('metro:' + mroom.code).emit(ev, data || {});
+        return;
+      }
+      if (game === 'pool' || (!game && socket.data.poolRoom && !socket.data.room)) {
+        const proom = poolRooms.get(socket.data.poolRoom || '');
+        if (proom && poolSeatOf(proom, socket) >= 0) socket.to('pool:' + proom.code).emit(ev, data || {});
+        return;
+      }
+      if (game === 'chess' || !game) {
+        const room = rooms.get(socket.data.room || '');
+        if (room && seatOf(room, socket)) { socket.to(room.code).emit(ev, data || {}); return; }
+        if (game) return;
+        const proom = poolRooms.get(socket.data.poolRoom || '');
+        if (proom && poolSeatOf(proom, socket) >= 0) { socket.to('pool:' + proom.code).emit(ev, data || {}); return; }
+        const mroom = metroRooms.get(socket.data.metroRoom || '');
+        if (mroom && metroSeatOf(mroom, socket) >= 0) socket.to('metro:' + mroom.code).emit(ev, data || {});
+      }
     });
   }
 

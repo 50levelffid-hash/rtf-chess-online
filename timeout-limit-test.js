@@ -16,11 +16,11 @@ let pass = 0;
 function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; console.log('✅', msg); }
 
 (async () => {
-  const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, MOVE_TIMER_MS: String(TIMER) }, stdio: 'pipe' });
+  const srv = spawn('node', ['server.js'], { env: { ...process.env, PORT, MOVE_TIMER_MS: String(TIMER), MATCH_COUNTDOWN_MS: '300' }, stdio: 'pipe' });
   try {
     await wait(900);
     const health = await (await fetch(URL + '/health')).json();
-    ok(health.version === 14 && health.timeoutLimit === 4, 'health v14, timeoutLimit 4');
+    ok(health.version === 15 && health.timeoutLimit === 4, 'health v15, timeoutLimit 4');
 
     const a = io(URL), b = io(URL);
     await Promise.all([once(a, 'connect'), once(b, 'connect')]);
@@ -30,6 +30,7 @@ function ok(cond, msg) { if (!cond) throw new Error('FAIL: ' + msg); pass++; con
     b.emit('joinRoom', { code: rc.code, name: 'Guest', token: 'tokLB' });
     const [ma] = await joinP;
     ok(ma.state.timeouts.w === 0 && ma.state.timeouts.b === 0, 'shuruaat me ginti 0/4 dono ki');
+    a.emit('ready'); b.emit('ready');
 
     const end = await new Promise((res, rej) => {
       const t = setTimeout(() => rej(new Error('game end timeout')), 15000);

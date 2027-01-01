@@ -19,7 +19,7 @@ function ok(c, m) { if (!c) throw new Error('FAIL: ' + m); pass++; console.log('
 function makeWorld(color, opts = {}) {
   const els = {};
   const mkEl = () => ({
-    textContent: '', innerHTML: '', style: {}, classList: { add() {}, remove() {} },
+    textContent: '', innerHTML: '', style: {}, classList: { add() {}, remove() {}, contains() { return false; }, toggle() {} },
     setAttribute() {},
     srcObject: null, paused: true, muted: false, volume: 0,
     play: opts.playFails ? async () => { throw Object.assign(new Error('blocked'), { name: 'NotAllowedError' }); }

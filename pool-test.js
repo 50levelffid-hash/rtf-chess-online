@@ -132,7 +132,7 @@ for (const f of ['public/pool-ui.js', 'public/index.html']) {
 
 /* --- Online server test --- */
 const PORT = 3199;
-const server = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(PORT) }, stdio: 'pipe' });
+const server = spawn('node', ['server.js'], { env: { ...process.env, PORT: String(PORT), MATCH_COUNTDOWN_MS: '300' }, stdio: 'pipe' });
 function client() { return io('http://127.0.0.1:' + PORT, { transports: ['websocket'] }); }
 function once(sock, ev, ms) {
   return new Promise((resolve, reject) => {
@@ -143,7 +143,7 @@ function once(sock, ev, ms) {
 (async () => {
   await new Promise(res => server.stdout.once('data', res));
   const health = await (await fetch('http://127.0.0.1:' + PORT + '/health')).json();
-  ok(health.version === 14 && health.games.includes('pool'), 'health v14 RTF PRO LEAGUE, chess+pool');
+  ok(health.version === 15 && health.games.includes('pool'), 'health v15 RTF PRO LEAGUE, chess+pool');
 
   /* Dost room code */
   const a = client(), b = client();
@@ -155,6 +155,11 @@ function once(sock, ev, ms) {
   b.emit('poolJoinRoom', { code: created.code, name: 'Dost', token: 'tok-b' });
   const [ma, mb] = await Promise.all([aMatched, once(b, 'poolMatched')]);
   ok(ma.seat === 0 && mb.seat === 1 && ma.opponent === 'Dost', 'dost room: dono seat mile');
+  const pmsP = Promise.all([once(a, 'poolMatchStart'), once(b, 'poolMatchStart')]);
+  a.emit('poolReady'); b.emit('poolReady');
+  const [pmsa] = await pmsP;
+  ok(pmsa.startAt > Date.now(), 'pool ready 3-2-1 countdown mila');
+  await new Promise(r => setTimeout(r, Math.max(0, pmsa.startAt - Date.now()) + 60));
 
   /* Galat baari reject, sahi shot dono ko gaya */
   b.emit('poolShoot', { angle: 0, power: 0.5 });

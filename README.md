@@ -1,4 +1,4 @@
-# RTF Chess
+# RTF PRO LEAGUE — Chess + Pool + Metro Dash (v15)
 
 Khulte hi **splash animation**, phir **lobby** — naam ek baar likho, phone me save ho jata hai, baar-baar nahi mangta. Lobby me 3 bade mode card:
 
@@ -24,4 +24,8 @@ npm test
 ```
 2 client se matchmaking, chaal validation, room code, mic signaling, resign/rematch test hota hai. `timer-test.js` me timer chhota (900ms) karke auto medium chaal, timer reset, disconnect/reconnect sync aur game-end par timer band test hota hai.
 
-Version 14: RTF PRO LEAGUE + Metro.
+## v15 — Matchmaking page, metro fixes
+- Sab 1v1 online (Chess/Pool/Metro) me alag **Matchmaking page**: timing chalti hai, match mile to dost connect dikhta hai, phir server ke ek hi startAt par **ready 3-2-1-GO**. Chess ka 60s timer countdown ke baad shuru hota hai. Room code bhi wahi bade aksharon me dikhta hai, Cancel/back se lobby.
+- Metro se back hamesha lobby/home (iframe history entry nahi banti, top bar sticky hai).
+- Metro mic chess jaisa: mic signal game tag ke saath sirf usi game ke room me jata hai — pehle chess khel kar metro aane par purana room signal nahi khata.
+- Metro me hoverboard lifeline, reward/mission/wallet/shop aur Menu button hata diye — sirf **RUN! Game Start**. Har 800m par nayi jagah/theme (Metro City, Sunset Bazaar, Night Neon, Green Park, Desert, Snow). 100000m ke baad running thodi fast.

@@ -15,8 +15,12 @@ const idx = fs.readFileSync('public/index.html', 'utf8');
 ok(idx.includes('id="pickMetro"') && idx.includes('id="metroCards"'), 'lobby me Metro Dash chunav + cards');
 ok(idx.includes('id="cardMetroFree"') && idx.includes('id="cardMetroOnline"') && idx.includes('id="cardMetroFriend"'),
   'Metro: Free Play + 1v1 Online + Dost Room cards');
-ok(idx.includes('id="metroFrame"') && idx.includes("f.setAttribute('src', 'metro.html')"),
-  'metro.html iframe lazy-load hota hai');
+ok(idx.includes('id="metroFrame"') && idx.includes("location.replace('metro.html')"),
+  'metro.html iframe replace se load hota hai (back history nahi banti)');
+ok(idx.includes('id="matchOverlay"') && idx.includes('Matchmaking time') && idx.includes('mmCountdown'),
+  'sab 1v1 ke liye matchmaking page + timing + 3-2-1 hai');
+ok(idx.includes("voiceGame = 'metro'") && idx.includes('game:voiceGame'),
+  'mic signal game tag ke saath jata hai (metro mic fix)');
 ok(idx.includes('__metroBackToLobby') && idx.includes('metroWrap'), 'metro back-to-lobby wiring');
 ok(idx.includes('jiske zyada coin'), 'screen par coin-jeet ka rule likha hai');
 
@@ -27,6 +31,16 @@ ok(!metro.includes('keysCount') && !metro.includes('addKey') && !metro.includes(
 ok(metro.includes('window.__metro=') && metro.includes('startVersus'), 'metro bridge (stats/startVersus) hai');
 ok(metro.includes('if(versus&&!versusGo)return;'), '1v1 me akela RUN dabane se start nahi hota');
 ok(metro.includes('if(versus)return; /* 1v1 race me pause nahi */'), '1v1 me pause band hai');
+ok(!metro.includes('HOVERBOARD') && !metro.includes('id="boardBtn"') && !metro.includes('Hoverboard ='),
+  'metro: lifeline hoverboard hata diya');
+ok(!metro.includes('id="menuBtn"') && !metro.includes('id="pauseMenuBtn"') && !metro.includes('>Menu</button>'),
+  'metro: menu button hata diya, sirf game start');
+ok(!metro.includes('Missions') && !metro.includes('missionList') && !metro.includes('Wallet:'),
+  'metro: reward/mission/wallet hata diya');
+ok(metro.includes('THEMES') && metro.includes('Sunset Bazaar') && metro.includes('Night Neon') && metro.includes('distance/800'),
+  'metro: har 800m alag jagah/theme');
+ok(metro.includes('distance>=100000') && metro.includes('longRunBonus'),
+  'metro: 100000m ke baad running fast');
 
 const PORT = 3461, URL = 'http://localhost:' + PORT;
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -42,7 +56,7 @@ function once(sock, ev, ms = 6000) {
   try {
     await wait(900);
     const health = await (await fetch(URL + '/health')).json();
-    ok(health.version === 14 && health.games.includes('metro'), 'health v14, games me metro');
+    ok(health.version === 15 && health.games.includes('metro'), 'health v15, games me metro');
     const page = await (await fetch(URL + '/metro.html')).text();
     ok(page.includes('Metro Dash 3D'), 'metro.html server se mil raha hai');
 
@@ -107,6 +121,28 @@ function once(sock, ev, ms = 6000) {
     const [mc, md] = await Promise.all([once(c, 'metroMatched'), once(d, 'metroMatched')]);
     ok(mc.seat === 0 && md.seat === 1, 'room code se dost join ho gaya');
     c.close(); d.close();
+
+    /* --- Metro mic bug: pehle chess, phir metro — signal metro dost ko hi jaye --- */
+    const e = io(URL), f = io(URL), g = io(URL);
+    await Promise.all([once(e, 'connect'), once(f, 'connect'), once(g, 'connect')]);
+    e.emit('createRoom', { name: 'ELON', token: 'tokE' });
+    const crc = await once(e, 'roomCreated');
+    const chessJoinP = Promise.all([once(e, 'matched'), once(f, 'matched')]);
+    f.emit('joinRoom', { code: crc.code, name: 'ChessDost', token: 'tokF' });
+    await chessJoinP;
+    e.emit('metroFindMatch', { name: 'ELON', token: 'mtokE' });
+    await once(e, 'metroWaiting');
+    const metroJoinP = Promise.all([once(e, 'metroMatched'), once(g, 'metroMatched')]);
+    g.emit('metroFindMatch', { name: 'MetroDost', token: 'mtokG' });
+    await metroJoinP;
+    let fGot = false;
+    f.on('rtc-offer', () => { fGot = true; });
+    const gRtcP = once(g, 'rtc-offer');
+    e.emit('rtc-offer', { sid: 'metro-mic', game: 'metro', desc: { type: 'offer', sdp: 'x' } });
+    const grtc = await gRtcP;
+    await wait(250);
+    ok(grtc.sid === 'metro-mic' && !fGot, 'chess ke baad metro mic signal metro dost ko gaya, purane chess room me nahi');
+    e.close(); f.close(); g.close();
 
     console.log('\nMetro test: ' + pass + ' pass');
   } finally {
