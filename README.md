@@ -23,3 +23,5 @@ Railway / Render par GitHub repo se deploy karo. Start command `npm start`, PORT
 npm test
 ```
 2 client se matchmaking, chaal validation, room code, mic signaling, resign/rematch test hota hai. `timer-test.js` me timer chhota (900ms) karke auto medium chaal, timer reset, disconnect/reconnect sync aur game-end par timer band test hota hai.
+
+Version 14: RTF PRO LEAGUE + Metro.
