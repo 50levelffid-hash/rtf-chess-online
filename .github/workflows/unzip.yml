@@ -1,0 +1,22 @@
+name: unzip-deploy
+on:
+  push:
+    paths:
+      - 'rtf-chess-online.zip'
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract zip and commit
+        run: |
+          unzip -o rtf-chess-online.zip
+          if [ -d rtf-chess-online ]; then cp -r rtf-chess-online/. . && rm -rf rtf-chess-online; fi
+          rm -f rtf-chess-online.zip .github/workflows/unzip.yml
+          git config user.name "github-actions"
+          git config user.email "actions@github.com"
+          git add -A
+          git commit -m "Deploy version 15 from zip" || echo "nothing to commit"
+          git push
